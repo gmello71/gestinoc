@@ -110,7 +110,7 @@ td.c,th.c{text-align:center}
 <script>
 'use strict';
 const API='https://script.google.com/macros/s/AKfycbwlHeS_1TZ1nxZkQp69tPI72SyurK3cT5d07Vao0MpnGO1kWrJ9sHHGLbncdqaPpnWY/exec';
-const VERSAO_APP='GestInoc 1.2 (23 dez 2026)';
+const VERSAO_APP='GestInoc 1.3 (23 dez 2026)';
 const $=s=>document.querySelector(s);
 const SEP_ORD=['r','p','g','o','c','f','h'];
 const GRUPOS=[{id:'proc',nome:'Processos',seps:['r','p','g','o']},{id:'orc',nome:'Orçamentos',seps:['c']},{id:'pes',nome:'Pessoas',seps:['f','h']}];
@@ -313,7 +313,7 @@ let MODO='entrar',CONV='';
 function mostrarEntrada(modo,msg){MODO=modo;$('#ent').hidden=false;$('#bar').hidden=true;$('#main').hidden=true;
   const v=(id,b)=>$(id).hidden=!b;
   v('#bNome',modo==='convite');v('#bCod',modo==='repor2');v('#bPw',modo!=='repor1');v('#bPw2',modo==='convite'||modo==='repor2');
-  v('#eEsq',modo==='entrar');v('#eVolta',modo!=='entrar'&&modo!=='convite');
+  v('#eEsq',modo==='entrar');v('#eVolta',modo!=='entrar');$('#eVolta').textContent=modo==='convite'?'Já tenho password: entrar':'Voltar';
   $('#iEmail').readOnly=modo==='convite'||modo==='repor2';
   $('#iPw').autocomplete=modo==='entrar'?'current-password':'new-password';
   $('#lPw').textContent=modo==='entrar'?'Password':'Password nova (pelo menos 10 caracteres, com letras e algarismos)';
@@ -322,7 +322,7 @@ function mostrarEntrada(modo,msg){MODO=modo;$('#ent').hidden=false;$('#bar').hid
   $('#eErr').textContent=msg||'';$('#eInfo').textContent='';}
 $('#iVer').onchange=e=>{for(const i of ['#iPw','#iPw2'])$(i).type=e.target.checked?'text':'password'};
 $('#eEsq').onclick=()=>mostrarEntrada('repor1');
-$('#eVolta').onclick=()=>mostrarEntrada('entrar');
+$('#eVolta').onclick=()=>{if(CONV){CONV='';history.replaceState(null,'',location.pathname)}const em=$('#iEmail').value;mostrarEntrada('entrar');$('#iEmail').readOnly=false;if(em)$('#iEmail').value=em};
 $('#fEnt').onsubmit=async e=>{e.preventDefault();const E=$('#eErr');E.textContent='';const b=$('#eBtn');b.disabled=true;
   try{const email=$('#iEmail').value.trim(),pw=$('#iPw').value;
     if((MODO==='convite'||MODO==='repor2')&&pw!==$('#iPw2').value)throw new Error('As duas passwords não são iguais.');
@@ -387,7 +387,9 @@ async function uCarregar(){const T=$('#uTab');T.textContent='A carregar…';
   if('serviceWorker' in navigator)try{navigator.serviceWorker.register('sw.js')}catch(e){}
   addEventListener('online',()=>online(true));addEventListener('offline',()=>online(false));
   const q=new URLSearchParams(location.search);CONV=q.get('convite')||'';
-  if(CONV){mostrarEntrada('convite');try{const r=await api('convite',{convite:CONV});$('#iEmail').value=r.email;$('#iNome').value=r.nome||''}catch(e){$('#eErr').textContent=e.message}return}
+  if(CONV){if(SES){CONV='';history.replaceState(null,'',location.pathname);await arrancar();return}
+    mostrarEntrada('convite');try{const r=await api('convite',{convite:CONV});$('#iEmail').value=r.email;$('#iNome').value=r.nome||''}
+    catch(e){CONV='';history.replaceState(null,'',location.pathname);mostrarEntrada('entrar',/usado/i.test(e.message)?'Este convite já foi usado. Entre com o seu email e a password que escolheu.':e.message+' Se já tem password, entre com ela.');$('#iEmail').readOnly=false}return}
   if(SES)await arrancar();else mostrarEntrada('entrar');
 })();
 </script>
