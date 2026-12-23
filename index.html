@@ -23,7 +23,11 @@ button,input,select{font:inherit;color:inherit}
 nav{display:flex;gap:2px;flex-wrap:wrap}
 nav button{font-weight:500;font-size:14px;min-height:40px;padding:6px 12px;border:0;border-bottom:3px solid transparent;background:none;color:var(--mut);cursor:pointer}
 nav button:hover{color:var(--ink)}
-nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--or)}
+nav button[aria-current=true]{color:var(--ink);border-bottom-color:var(--or)}
+.sub2{display:flex;gap:2px;flex-wrap:wrap;padding:0 max(2vw,12px);border-bottom:1px solid var(--rule);background:var(--bg)}
+.sub2 button{font-size:13px;min-height:36px;padding:4px 12px;border:0;border-bottom:2px solid transparent;background:none;color:var(--mut);cursor:pointer;font-weight:500}
+.sub2 button:hover{color:var(--ink)}.sub2 button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--ink)}
+#bUt[aria-pressed=true]{background:var(--ink);color:var(--pan)}
 :focus-visible{outline:2px solid var(--or);outline-offset:1px}
 .cur{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--mut)}
 .cur b{font-weight:500;color:var(--ink);font-variant-numeric:tabular-nums}
@@ -64,7 +68,7 @@ td.c,th.c{text-align:center}
 .tw{overflow:auto;max-height:70vh}
 .sub{color:var(--mut);font-size:12px}
 .dlg{position:fixed;inset:0;background:#0006;display:grid;place-items:center;z-index:9;padding:16px}
-@media(max-width:700px){.bar{flex-wrap:nowrap;gap:8px;padding-left:8px;padding-right:8px}.brand{display:none}nav{flex-wrap:nowrap;overflow-x:auto;flex:1;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav button{padding:6px 8px;font-size:13px;white-space:nowrap;flex:none}.who{display:none}.sp{margin-left:0}.cur{display:none!important}}
+@media(max-width:700px){.bar{flex-wrap:nowrap;gap:8px;padding-left:8px;padding-right:8px}.brand{display:none}nav{flex-wrap:nowrap;overflow-x:auto;flex:1;scrollbar-width:none}nav::-webkit-scrollbar{display:none}nav button{padding:6px 8px;font-size:13px;white-space:nowrap;flex:none}.sub2{flex-wrap:nowrap;overflow-x:auto;padding:0 8px}.sub2 button{white-space:nowrap;flex:none}.who{display:none}.sp{margin-left:0}.cur{display:none!important}}
 </style>
 </head>
 <body>
@@ -93,22 +97,25 @@ td.c,th.c{text-align:center}
 <!-- app -->
 <div class="bar" id="bar" hidden>
   <div class="brand">GestInoc</div>
-  <nav role="tablist" aria-label="Separadores" id="nav"></nav>
+  <nav aria-label="Áreas" id="nav"></nav>
   <div class="cur" id="cur" hidden>Processo <b id="curn"></b><button class="btn" type="button" id="curx" aria-label="Deixar de seguir este processo">×</button></div>
   <div class="sp"><span class="net" id="net" hidden>sem rede</span><span class="net" id="fila" hidden></span><span class="who" id="who"></span>
     <button class="btn" type="button" id="bAtu" title="Ver se há dados novos" aria-label="Atualizar">↻</button>
+    <button class="btn" type="button" id="bUt" hidden>Utilizadores</button>
     <button class="btn" type="button" id="bConta">Conta</button></div>
 </div>
+<div class="sub2" id="sub2" role="tablist" aria-label="Separadores" hidden></div>
 <main id="main" hidden></main>
 
 <script>
 'use strict';
 const API='https://script.google.com/macros/s/AKfycbwlHeS_1TZ1nxZkQp69tPI72SyurK3cT5d07Vao0MpnGO1kWrJ9sHHGLbncdqaPpnWY/exec';
-const VERSAO_APP='GestInoc 1.1 (23 dez 2026)';
+const VERSAO_APP='GestInoc 1.2 (23 dez 2026)';
 const $=s=>document.querySelector(s);
-const SEP_ORD=['r','p','g','h','o','c'];
-const PAG={r:'analise.html',p:'planeamento.html',g:'gantt.html',h:'horas.html',o:'orcreal.html',c:'orcamentos.html'};
-const CURTO={r:'Rentabilidade',p:'Planeamento',g:'Gantt das obras',h:'Horas por pessoa',o:'Orçado vs real',c:'Orçamentos'};
+const SEP_ORD=['r','p','g','o','c','f','h'];
+const GRUPOS=[{id:'proc',nome:'Processos',seps:['r','p','g','o']},{id:'orc',nome:'Orçamentos',seps:['c']},{id:'pes',nome:'Pessoas',seps:['f','h']}];
+const PAG={r:'analise.html',p:'planeamento.html',g:'gantt.html',h:'horas.html',o:'orcreal.html',c:'orcamentos.html',f:'funcionarios.html'};
+const CURTO={r:'Rentabilidade',p:'Planeamento',g:'Gantt das obras',h:'Horas por pessoa',o:'Orçado vs real',c:'Registo de orçamentos',f:'Funcionários'};
 let SES=localStorage.getItem('gi_sessao')||'',EU=null,INFO=null;
 
 /* ---------- servidor ---------- */
@@ -134,6 +141,7 @@ async function ficheiro(nome){
   catch(e){if(!e.rede||!c)throw e;online(false);const ks=await c.keys();const k=ks.find(k=>new URL(k.url).pathname==='/gi/'+nome);if(k)return (await c.match(k)).text();throw new Error('Sem rede e sem cópia deste ficheiro no aparelho.')}
 }
 window.__giTem=n=>!!(INFO&&(n in INFO.versoes));
+window.__giSemSal=()=>!(EU&&EU.sep.includes('sal'));
 window.__giFicheiro=ficheiro;
 /* desenhos: img3d_0.json = índice {imagem: parte}; img3d_N.json = {imagem: base64} */
 let IMGIDX=null;const IMGP={},IMGU={};
@@ -205,20 +213,21 @@ window.__inoDB=Promise.resolve(DB);window.__inoWHY='';
 
 /* ---------- separadores (mesmo funcionamento da ferramenta: processo seguido entre separadores) ---------- */
 const SHIM=`<script>(function(){var P=parent,of=window.fetch.bind(window);
+if(P.__giSemSal&&P.__giSemSal()){try{localStorage.setItem('rh.sal','0')}catch(e){}var st=document.createElement('style');st.textContent='label:has(#vsal){display:none!important}';document.head?document.head.appendChild(st):document.addEventListener('DOMContentLoaded',function(){document.head.appendChild(st)})}
 window.fetch=function(u,o){var n=String(u&&u.url||u).split(/[?#]/)[0].split('/').pop();
  if(P.__giTem&&P.__giTem(n))return P.__giFicheiro(n).then(function(t){return new Response(t,{headers:{'Content-Type':/\\.json$/.test(n)?'application/json':'text/html'}})});return of(u,o)};
 function fix(el){if(!el||el.tagName!=='IMG')return;var s=el.getAttribute('src')||'';if(!/^img3d\\//.test(s)||el.__gs===s)return;el.__gs=s;
  P.__giImg(s.slice(6)).then(function(u){if(u&&el.__gs===s)el.src=u})}
 new MutationObserver(function(ms){ms.forEach(function(m){if(m.type==='attributes')fix(m.target);(m.addedNodes||[]).forEach(function(n){if(n.nodeType===1){fix(n);if(n.querySelectorAll)n.querySelectorAll('img').forEach(fix)}})})}).observe(document,{subtree:true,childList:true,attributes:true,attributeFilter:['src']});
 })();<\/script>`;
-const F={},last={},hold={},URLS={};let tab='',proc='',pof='',SEPS=[];
+const F={},last={},hold={},URLS={},ULT={};let tab='',proc='',pof='',SEPS=[];
 const norm=s=>{const m=String(s||'').match(/(\d{4})/);return m?'MM-'+m[1]:''};
 const ofOf=h=>{const m=String(h||'').match(/^MM-\d{4}[^-]*-(\d{3})$/);return m?m[1]:''};
 function readHash(t){const f=F[t];if(!f||!f.ready)return null;try{return decodeURIComponent((f.contentWindow.location.hash||'').slice(1))}catch(e){return null}}
-function readProc(t){const f=F[t];if(!f||!f.ready||t==='o')return null;try{const w=f.contentWindow,d=w.document;
+function readProc(t){const f=F[t];if(!f||!f.ready||t==='o'||t==='f')return null;try{const w=f.contentWindow,d=w.document;
   if(t==='p'){const q=d.getElementById('q');return q?(/^\s*(MM-)?\d{4}\s*$/i.test(q.value)?norm(q.value):q.value.trim()?null:''):null}
   const h=decodeURIComponent((w.location.hash||'').slice(1));if(t==='g'&&h==='todos')return '';return norm(h)}catch(e){return null}}
-function push(t){const f=F[t];if(!f||!f.ready)return;hold[t]=Date.now()+900;setTimeout(()=>{last[t]=readProc(t)},800);try{const w=f.contentWindow,d=w.document;
+function push(t){const f=F[t];if(!f||!f.ready||t==='f')return;hold[t]=Date.now()+900;setTimeout(()=>{last[t]=readProc(t)},800);try{const w=f.contentWindow,d=w.document;
   if(t==='c'){if(readProc(t)!==proc)w.location.hash=proc||'';return}
   if(t==='p'){const q=d.getElementById('q');if(!q)return;const v=proc?proc.slice(3):'';if(norm(q.value)!==proc||(!proc&&q.value)){q.value=v;q.dispatchEvent(new Event('input',{bubbles:true}))}return}
   const want=proc?proc+(pof?'-'+pof:''):'';if(readProc(t)===proc&&ofOf(readHash(t))===pof)return;
@@ -232,12 +241,18 @@ async function carregar(t,f){
     f.src=URLS[t]+(proc&&t!=='p'?'#'+proc+(pof&&t!=='c'?'-'+pof:''):'');m.remove()}
   catch(e){m.textContent=e.message}}
 function frame(t){if(F[t])return F[t];const f=document.createElement('iframe');f.title=CURTO[t];$('#main').appendChild(f);F[t]=f;carregar(t,f);return f}
-function show(t){tab=t;for(const k of SEPS){$('#t-'+k).setAttribute('aria-selected',k===t);if(F[k]){F[k].hidden=k!==t;const m=F[k].nextElementSibling;if(m&&m.className==='msg')m.hidden=k!==t}}
-  const a=$('#adm');if(a)a.hidden=t!=='u';const ta=$('#t-u');if(ta)ta.setAttribute('aria-selected',t==='u');
+function grupoDe(t){return GRUPOS.find(g=>g.seps.includes(t))}
+function desenharNav(){const g=tab==='u'?null:grupoDe(tab);
+  for(const b of document.querySelectorAll('#nav button'))b.setAttribute('aria-current',!!g&&b.dataset.g===g.id);
+  const s2=$('#sub2');const ss=g?g.seps.filter(s=>SEPS.includes(s)):[];s2.hidden=ss.length<2;s2.innerHTML='';
+  for(const s of ss){const b=document.createElement('button');b.role='tab';b.id='t-'+s;b.textContent=CURTO[s];b.setAttribute('aria-selected',s===tab);b.onclick=()=>show(s);s2.appendChild(b)}
+  $('#bUt').setAttribute('aria-pressed',tab==='u')}
+function show(t){tab=t;if(t!=='u'){const g=grupoDe(t);if(g)ULT[g.id]=t}desenharNav();for(const k of SEPS){if(F[k]){F[k].hidden=k!==t;const m=F[k].nextElementSibling;if(m&&m.className==='msg')m.hidden=k!==t}}
+  const a=$('#adm');if(a)a.hidden=t!=='u';
   if(t==='u'){adm();hash();return}
   const f=frame(t);f.hidden=false;push(t);hash()}
 function setProc(p){if(p===proc)return;proc=p;if(!p)pof='';$('#cur').hidden=!p;$('#curn').textContent=p.replace(/^MM-/,'');hash()}
-const TN={r:'rentabilidade',p:'planeamento',g:'gantt',h:'horas',o:'orcreal',c:'orcamentos',u:'utilizadores'};
+const TN={r:'rentabilidade',p:'planeamento',g:'gantt',h:'horas',o:'orcreal',c:'orcamentos',f:'funcionarios',u:'utilizadores'};
 function hash(){const h=TN[tab]+(proc?'-'+proc.slice(3):'');if(location.hash.slice(1)!==h)history.replaceState(null,'',location.pathname+'#'+h)}
 window.__inoOpen=(t,p)=>{if(!SEPS.includes(t))return;setProc(p);show(t)};
 $('#curx').onclick=()=>{setProc('');push(tab)};
@@ -254,8 +269,9 @@ async function arrancar(){
   $('#who').textContent=EU.nome;
   SEPS=SEP_ORD.filter(s=>EU.sep.includes(s));
   const nav=$('#nav');nav.innerHTML='';
-  for(const s of SEPS){const b=document.createElement('button');b.role='tab';b.id='t-'+s;b.dataset.t=s;b.textContent=CURTO[s];b.title=r.separadores[s]||'';b.onclick=()=>show(s);nav.appendChild(b)}
-  if(EU.admin){const b=document.createElement('button');b.role='tab';b.id='t-u';b.textContent='Utilizadores';b.onclick=()=>show('u');nav.appendChild(b)}
+  for(const g of GRUPOS){const ss=g.seps.filter(s=>SEPS.includes(s));if(!ss.length)continue;
+    const b=document.createElement('button');b.type='button';b.dataset.g=g.id;b.textContent=g.nome;b.onclick=()=>show(ULT[g.id]&&ss.includes(ULT[g.id])?ULT[g.id]:ss[0]);nav.appendChild(b)}
+  $('#bUt').hidden=!EU.admin;$('#bUt').onclick=()=>show('u');
   if(!SEPS.length&&!EU.admin){$('#main').innerHTML='<div class="msg">Ainda não tem separadores autorizados. Fale com o administrador.</div>';return}
   const h=decodeURIComponent(location.hash.slice(1));let t=Object.keys(TN).find(k=>h.startsWith(TN[k]));
   if(!t||(t!=='u'&&!SEPS.includes(t))||(t==='u'&&!EU.admin))t=SEPS[0]||'u';
@@ -264,7 +280,7 @@ async function arrancar(){
 addEventListener('hashchange',()=>{if(!EU)return;const h=decodeURIComponent(location.hash.slice(1));const t=Object.keys(TN).find(k=>h.startsWith(TN[k]));
   if(!t||(t!=='u'&&!SEPS.includes(t))||(t==='u'&&!EU.admin))return;const p=norm(h);if(p&&p!==proc){setProc(p);for(const k of Object.keys(F))push(k)}show(t)});
 $('#bAtu').onclick=async()=>{const old=INFO&&INFO.versoes||{};try{const r=await api('eu');online(true);INFO=r;EU=r.eu;localStorage.setItem('gi_info',JSON.stringify(r));
-  let n=0;for(const t of Object.keys(F)){if(r.versoes[PAG[t]]!==old[PAG[t]]||(t==='r'&&r.versoes['dados.json']!==old['dados.json'])||(t==='o'&&r.versoes['orcreal.json']!==old['orcreal.json'])||(t==='c'&&(r.versoes['orcamentos.json']!==old['orcamentos.json']||r.versoes['orcdet.json']!==old['orcdet.json']))){carregar(t,F[t]);n++}}
+  let n=0;for(const t of Object.keys(F)){if(r.versoes[PAG[t]]!==old[PAG[t]]||(t==='r'&&r.versoes['dados.json']!==old['dados.json'])||(t==='o'&&r.versoes['orcreal.json']!==old['orcreal.json'])||(t==='f'&&r.versoes['pessoas.json']!==old['pessoas.json'])||(t==='c'&&(r.versoes['orcamentos.json']!==old['orcamentos.json']||r.versoes['orcdet.json']!==old['orcdet.json']))){carregar(t,F[t]);n++}}
   aviso(n?'Dados novos carregados ('+n+' separador'+(n>1?'es':'')+').':'Já tem os dados mais recentes.')}catch(e){aviso(e.message)}};
 
 /* ---------- conta ---------- */
@@ -342,7 +358,8 @@ async function adm(){let a=$('#adm');
 function permHtml(p,u){const S=INFO.separadores,A=INFO.alteracoes;
   return `<div class="sub" style="margin-top:10px">Pode ver</div><div class="perms">${Object.keys(S).map(k=>`<label title="${esc(S[k])}"><input type="checkbox" data-p="${p}" data-k="sep" value="${k}" ${u.sep.includes(k)?'checked':''}>${esc(CURTO[k]||S[k])}</label>`).join('')}</div>
   <div class="sub" style="margin-top:8px">Pode alterar</div><div class="perms">${Object.keys(A).map(k=>`<label><input type="checkbox" data-p="${p}" data-k="alt" value="${k}" ${u.alt.includes(k)?'checked':''}>${esc(A[k])}</label>`).join('')}
-  <label><input type="checkbox" data-p="${p}" data-k="admin" ${u.admin?'checked':''} ${u.dono?'disabled':''}>Administrador (gere utilizadores)</label></div>`}
+  <label><input type="checkbox" data-p="${p}" data-k="admin" ${u.admin?'checked':''} ${u.dono?'disabled':''}>Administrador (gere utilizadores)</label></div>
+  <div class="sub" style="margin-top:8px">Dados sensíveis</div><div class="perms">${Object.keys(INFO.sensiveis||{}).map(k=>`<label><input type="checkbox" data-p="${p}" data-k="sep" value="${k}" ${u.sep.includes(k)?'checked':''}>${esc(INFO.sensiveis[k])}</label>`).join('')}</div>`}
 function lerPerm(p){const q=k=>[...document.querySelectorAll(`input[data-p="${p}"][data-k="${k}"]`)];
   return{sep:q('sep').filter(i=>i.checked).map(i=>i.value),alt:q('alt').filter(i=>i.checked).map(i=>i.value),admin:!!(q('admin')[0]&&q('admin')[0].checked)}}
 async function uCarregar(){const T=$('#uTab');T.textContent='A carregar…';
