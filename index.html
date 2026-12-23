@@ -95,7 +95,7 @@ td.c,th.c{text-align:center}
   <div class="brand">GestInoc</div>
   <nav role="tablist" aria-label="Separadores" id="nav"></nav>
   <div class="cur" id="cur" hidden>Processo <b id="curn"></b><button class="btn" type="button" id="curx" aria-label="Deixar de seguir este processo">×</button></div>
-  <div class="sp"><span class="net" id="net" hidden>sem rede</span><span class="who" id="who"></span>
+  <div class="sp"><span class="net" id="net" hidden>sem rede</span><span class="net" id="fila" hidden></span><span class="who" id="who"></span>
     <button class="btn" type="button" id="bAtu" title="Ver se há dados novos" aria-label="Atualizar">↻</button>
     <button class="btn" type="button" id="bConta">Conta</button></div>
 </div>
@@ -104,7 +104,7 @@ td.c,th.c{text-align:center}
 <script>
 'use strict';
 const API='https://script.google.com/macros/s/AKfycbwlHeS_1TZ1nxZkQp69tPI72SyurK3cT5d07Vao0MpnGO1kWrJ9sHHGLbncdqaPpnWY/exec';
-const VERSAO_APP='GestInoc 1.0 (23 dez 2026)';
+const VERSAO_APP='GestInoc 1.1 (23 dez 2026)';
 const $=s=>document.querySelector(s);
 const SEP_ORD=['r','p','g','h','o','c'];
 const PAG={r:'analise.html',p:'planeamento.html',g:'gantt.html',h:'horas.html',o:'orcreal.html',c:'orcamentos.html'};
@@ -144,18 +144,60 @@ window.__giImg=async n=>{
     const bin=atob(b),u8=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
     return IMGU[n]=URL.createObjectURL(new Blob([u8],{type:'image/png'}))}catch(e){return null}};
 
-/* ---------- base de dados (mesma interface que a ferramenta usava) ---------- */
-const SUBS=[];
+/* ---------- base de dados (mesma interface que a ferramenta usava) ----------
+   Sem rede, as alterações ficam numa fila no aparelho (gi_fila) e aparecem logo no ecrã.
+   Quando a rede volta são enviadas por ordem; se alguém mudou o mesmo documento entretanto,
+   o servidor responde "conflito" e a app pergunta qual fica. */
+const SUBS=[],VERS={},LIST={},CBS={};
+const lerFila=()=>{try{return JSON.parse(localStorage.getItem('gi_fila')||'[]')}catch(e){return[]}};
+const gravarFila=f=>{try{localStorage.setItem('gi_fila',JSON.stringify(f))}catch(e){}mostrarFila()};
+function mostrarFila(){const n=lerFila().length,el=$('#fila');if(!el)return;el.hidden=!n;el.textContent=n===1?'1 alteração por enviar':n+' alterações por enviar'}
+function comFila(col,l){const m=new Map(l.map(x=>[x.id,x]));for(const q of lerFila())if(q.col===col){if(q.data==null)m.delete(q.id);else m.set(q.id,{id:q.id,data:q.data,v:(m.get(q.id)||{}).v})}return[...m.values()]}
+function avisarCol(col,fc){const l=comFila(col,LIST[col]||[]);for(const cb of CBS[col]||[])try{cb({docs:l.map(x=>({id:x.id,data:()=>x.data})),metadata:{fromCache:fc}})}catch(e){}}
+async function listar(col){let fc=false;
+  try{const l=await api('db_listar',{col});online(true);LIST[col]=l;VERS[col]={};for(const x of l)VERS[col][x.id]=x.v||0;try{localStorage.setItem('gi_db_'+col,JSON.stringify(l))}catch(e){}}
+  catch(e){if(!e.rede)throw e;online(false);fc=true;if(!LIST[col]){try{LIST[col]=JSON.parse(localStorage.getItem('gi_db_'+col)||'[]')}catch(x){LIST[col]=[]}VERS[col]={};for(const x of LIST[col])VERS[col][x.id]=x.v||0}}
+  avisarCol(col,fc)}
 const DB={
   collection(col){return{onSnapshot(cb,err){
-    const run=async()=>{let l,fc=false;
-      try{l=await api('db_listar',{col});online(true);try{localStorage.setItem('gi_db_'+col,JSON.stringify(l))}catch(e){}}
-      catch(e){if(!e.rede){err&&err(e);return}online(false);fc=true;try{l=JSON.parse(localStorage.getItem('gi_db_'+col)||'[]')}catch(x){l=[]}}
-      cb({docs:l.map(x=>({id:x.id,data:()=>x.data})),metadata:{fromCache:fc}})};
-    run();const t=setInterval(run,60000);SUBS.push(t);return()=>clearInterval(t)}}},
+    (CBS[col]=CBS[col]||[]).push(cb);
+    const run=()=>listar(col).catch(e=>err&&err(e));
+    run();const t=setInterval(run,60000);SUBS.push(t);
+    return()=>{clearInterval(t);CBS[col]=(CBS[col]||[]).filter(x=>x!==cb)}}}},
   doc(path){const i=path.indexOf('/'),col=path.slice(0,i),id=path.slice(i+1);
-    return{async set(data){await api('db_gravar',{col,id,data})},async delete(){await api('db_gravar',{col,id,data:null})}}}
+    const gravar=async data=>{
+      if(lerFila().length){porNaFila(col,id,data);enviarFila();return}   // mantém a ordem das alterações
+      try{const r=await api('db_gravar',{col,id,data});online(true);if(r&&r.v!=null)(VERS[col]=VERS[col]||{})[id]=r.v;listar(col).catch(()=>{})}
+      catch(e){if(!e.rede)throw e;online(false);porNaFila(col,id,data)}};
+    return{set:gravar,delete:()=>gravar(null)}}
 };
+function porNaFila(col,id,data){const f=lerFila();const j=f.findIndex(q=>q.col===col&&q.id===id);
+  const base=j>=0?f[j].base:((VERS[col]||{})[id]||0);
+  const q={col,id,data:data==null?null:data,base,quando:new Date().toISOString(),u:EU&&EU.email};if(j>=0)f[j]=q;else f.push(q);gravarFila(f);avisarCol(col,true)}
+let ENVIANDO=false;
+async function enviarFila(){if(ENVIANDO||!EU)return;ENVIANDO=true;
+  try{while(true){const f=lerFila();if(!f.length)break;const q=f[0];let r;
+      try{r=await api('db_gravar',{col:q.col,id:q.id,data:q.data,base:q.base,forcar:!!q.forcar})}
+      catch(e){if(e.rede){online(false);break}
+        gravarFila(lerFila().slice(1));aviso('Uma alteração feita sem rede não foi gravada: '+e.message);continue}
+      online(true);
+      if(r&&r.conflito){const ok=await escolherConflito(q,r.atual);const g=lerFila();
+        if(ok==='minha'){g[0]=Object.assign({},g[0],{forcar:true});gravarFila(g);continue}
+        gravarFila(g.slice(1));listar(q.col).catch(()=>{});continue}
+      gravarFila(lerFila().slice(1));if(r&&r.v!=null)(VERS[q.col]=VERS[q.col]||{})[q.id]=r.v;listar(q.col).catch(()=>{})}}
+  finally{ENVIANDO=false;mostrarFila()}}
+const NOMECOL={previsao:'Marcação de previsão',subfab:'Subcontratação de fabrico',alteracoes:'Alteração ao registo de orçamentos'};
+function resumo(d){if(d==null)return'<i>apagada</i>';let t=d;if(d&&typeof d==='object'){const v=d.v!==undefined?d.v:d;try{t=typeof v==='string'?v:JSON.stringify(v)}catch(e){t=String(v)}}t=String(t);return esc(t.length>220?t.slice(0,220)+'…':t)}
+function escolherConflito(q,atual){return new Promise(res=>{const d=document.createElement('div');d.className='dlg';
+  const quem=atual?(atual.nome||INFO&&INFO.nomes&&INFO.nomes[atual.u]||atual.u||'outra pessoa'):'outra pessoa';
+  const chave=(q.data&&q.data.k)||(atual&&atual.data&&atual.data.k)||q.id;
+  d.innerHTML=`<div class="card" role="dialog" aria-label="Conflito" style="width:min(560px,100%)"><h1 style="font-size:18px">Alteração em conflito</h1>
+   <p>${esc(NOMECOL[q.col]||q.col)} <b>${esc(chave)}</b>. Mudou-a sem rede, mas entretanto ${esc(quem)} também a mudou. Qual fica?</p>
+   <div class="box"><b>A sua</b> <span class="sub">(sem rede, ${esc(new Date(q.quando).toLocaleString('pt-PT'))})</span><div style="margin-top:6px;word-break:break-word">${resumo(q.data)}</div></div>
+   <div class="box"><b>A de ${esc(quem)}</b> <span class="sub">${atual?'('+esc(atual.t||'')+')':''}</span><div style="margin-top:6px;word-break:break-word">${atual?resumo(atual.data):'<i>apagada</i>'}</div></div>
+   <div class="row" style="justify-content:flex-end"><button class="btn" type="button" data-r="dele">Fica a de ${esc(quem)}</button><button class="btn pri" type="button" data-r="minha">Fica a minha</button></div></div>`;
+  d.onclick=e=>{const b=e.target.closest('button[data-r]');if(!b)return;d.remove();res(b.dataset.r)};document.body.appendChild(d)})}
+addEventListener('online',()=>enviarFila());setInterval(()=>{if(lerFila().length)enviarFila()},30000);
 const USR={id:async()=>EU&&EU.email,can:async a=>a==='data.write'?!!(EU&&EU.alt.includes('orc')):true,
   profiles:async ids=>{const o={};for(const i of ids)o[i]={name:(INFO&&INFO.nomes&&INFO.nomes[i])||''};return o}};
 window.claude={use:async k=>k==='db'?DB:k==='user'?USR:null};
@@ -217,7 +259,7 @@ async function arrancar(){
   if(!SEPS.length&&!EU.admin){$('#main').innerHTML='<div class="msg">Ainda não tem separadores autorizados. Fale com o administrador.</div>';return}
   const h=decodeURIComponent(location.hash.slice(1));let t=Object.keys(TN).find(k=>h.startsWith(TN[k]));
   if(!t||(t!=='u'&&!SEPS.includes(t))||(t==='u'&&!EU.admin))t=SEPS[0]||'u';
-  if(norm(h))setProc(norm(h));show(t);
+  if(norm(h))setProc(norm(h));show(t);{const f=lerFila(),g=f.filter(q=>!q.u||q.u===EU.email);if(g.length!==f.length)gravarFila(g)}mostrarFila();enviarFila();
 }
 addEventListener('hashchange',()=>{if(!EU)return;const h=decodeURIComponent(location.hash.slice(1));const t=Object.keys(TN).find(k=>h.startsWith(TN[k]));
   if(!t||(t!=='u'&&!SEPS.includes(t))||(t==='u'&&!EU.admin))return;const p=norm(h);if(p&&p!==proc){setProc(p);for(const k of Object.keys(F))push(k)}show(t)});
@@ -239,7 +281,7 @@ $('#bConta').onclick=()=>{const d=document.createElement('div');d.className='dlg
   document.body.appendChild(d);
   d.querySelector('#pV').onchange=e=>d.querySelectorAll('input[type=password],input.pw').forEach(i=>{i.type=e.target.checked?'text':'password';i.classList.add('pw')});
   d.querySelector('#pF').onclick=()=>d.remove();
-  d.querySelector('#pS').onclick=async()=>{try{await api('sair')}catch(e){}sairLocal();d.remove();mostrarEntrada('entrar')};
+  d.querySelector('#pS').onclick=async()=>{const n=lerFila().length;if(n&&!confirm('Tem '+n+' alteraç'+(n>1?'ões':'ão')+' feitas sem rede ainda por enviar. Se sair agora perdem-se. Sair mesmo assim?'))return;try{await api('sair')}catch(e){}localStorage.removeItem('gi_fila');sairLocal();d.remove();mostrarEntrada('entrar')};
   d.querySelector('#fPw').onsubmit=async e=>{e.preventDefault();const E=d.querySelector('#pE');E.textContent='';
     if(d.querySelector('#pN').value!==d.querySelector('#pN2').value){E.textContent='As duas passwords novas não são iguais.';return}
     try{await api('mudarPassword',{atual:d.querySelector('#pA').value,nova:d.querySelector('#pN').value});d.remove();aviso('Password mudada. As outras sessões desta conta foram terminadas.')}catch(x){E.textContent=x.message}}};
