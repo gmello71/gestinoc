@@ -53,6 +53,12 @@ input[type=email],input[type=text],input[type=password]{width:100%;height:42px;p
 .err{color:var(--bad);font-size:14px;min-height:20px;margin-top:10px}
 .okm{color:var(--ok);font-size:14px;margin-top:10px}
 .lnk{background:none;border:0;color:var(--mut);text-decoration:underline;cursor:pointer;padding:0;font-size:13px}
+/* início */
+.iniw{max-width:900px;margin:4vh auto 0}.ini h2{font-size:24px;letter-spacing:-.01em;margin:0 0 2px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
+.tile{display:flex;flex-direction:column;gap:6px;text-align:left;min-height:150px;padding:20px;border:1px solid var(--rule);border-radius:12px;background:var(--pan);cursor:pointer;border-top:4px solid var(--or)}
+.tile:hover{border-color:var(--ink);border-top-color:var(--or)}.tile b{font-size:20px;font-weight:600;letter-spacing:-.01em}.tile span{color:var(--ink);font-size:14px}.tile em{font-style:normal;color:var(--mut);font-size:12px;margin-top:auto}
+.tile.adm2{border-top-color:var(--ink)}
 /* administração */
 .adm{position:absolute;inset:0;overflow:auto;padding:16px max(2vw,12px) 48px;background:var(--bg)}
 .adm h2{font-size:18px;margin:8px 0 12px}
@@ -96,7 +102,7 @@ td.c,th.c{text-align:center}
 
 <!-- app -->
 <div class="bar" id="bar" hidden>
-  <div class="brand">GestInoc</div>
+  <button class="brand" id="bIni" type="button" title="Voltar ao início" style="background:none;border:0;padding:0;cursor:pointer">GestInoc</button>
   <nav aria-label="Áreas" id="nav"></nav>
   <div class="cur" id="cur" hidden>Processo <b id="curn"></b><button class="btn" type="button" id="curx" aria-label="Deixar de seguir este processo">×</button></div>
   <div class="sp"><span class="net" id="net" hidden>sem rede</span><span class="net" id="fila" hidden></span><span class="who" id="who"></span>
@@ -110,12 +116,12 @@ td.c,th.c{text-align:center}
 <script>
 'use strict';
 const API='https://script.google.com/macros/s/AKfycbwlHeS_1TZ1nxZkQp69tPI72SyurK3cT5d07Vao0MpnGO1kWrJ9sHHGLbncdqaPpnWY/exec';
-const VERSAO_APP='GestInoc 1.4 (23 dez 2026)';
+const VERSAO_APP='GestInoc 1.6 (24 dez 2026)';
 const $=s=>document.querySelector(s);
-const SEP_ORD=['r','p','g','o','c','f','h'];
-const GRUPOS=[{id:'proc',nome:'Processos',seps:['r','p','g','o']},{id:'orc',nome:'Orçamentos',seps:['c']},{id:'pes',nome:'Pessoas',seps:['f','h']}];
+const SEP_ORD=['r','p','g','o','c','n','f','h'];
+const GRUPOS=[{id:'proc',nome:'Processos',seps:['r','p','g','o'],txt:'Rentabilidade, planeamento e obras'},{id:'orc',nome:'Orçamentos',seps:['c','n'],txt:'Propostas em aberto, adjudicadas e perdidas'},{id:'pes',nome:'Pessoas',seps:['f','h'],txt:'Funcionários e horas de cada pessoa'}];
 const PAG={r:'analise.html',p:'planeamento.html',g:'gantt.html',h:'horas.html',o:'orcreal.html',c:'orcamentos.html',f:'funcionarios.html'};
-const CURTO={r:'Rentabilidade',p:'Planeamento',g:'Gantt das obras',h:'Horas por pessoa',o:'Orçado vs real',c:'Registo de orçamentos',f:'Funcionários'};
+const CURTO={r:'Rentabilidade',p:'Planeamento',g:'Gantt das obras',h:'Horas por pessoa',o:'Orçado vs real',c:'Registo de orçamentos',n:'Novo orçamento',f:'Funcionários'};
 let SES=localStorage.getItem('gi_sessao')||'',EU=null,INFO=null;
 
 /* ---------- servidor ---------- */
@@ -142,7 +148,7 @@ async function ficheiro(nome){
 }
 window.__giTem=n=>!!(INFO&&(n in INFO.versoes));
 window.__giSemSal=()=>!(EU&&EU.sep.includes('sal'));
-window.__giFicheiro=ficheiro;
+window.__giFicheiro=async n=>juntarNovos(n,await ficheiro(n));
 /* desenhos: img3d_0.json = índice {imagem: parte}; img3d_N.json = {imagem: base64} */
 let IMGIDX=null;const IMGP={},IMGU={};
 window.__giImg=async n=>{
@@ -194,7 +200,7 @@ async function enviarFila(){if(ENVIANDO||!EU)return;ENVIANDO=true;
         gravarFila(g.slice(1));listar(q.col).catch(()=>{});continue}
       gravarFila(lerFila().slice(1));if(r&&r.v!=null)(VERS[q.col]=VERS[q.col]||{})[q.id]=r.v;listar(q.col).catch(()=>{})}}
   finally{ENVIANDO=false;mostrarFila()}}
-const NOMECOL={previsao:'Marcação de previsão',subfab:'Subcontratação de fabrico',alteracoes:'Alteração ao registo de orçamentos'};
+const NOMECOL={previsao:'Marcação de previsão',subfab:'Subcontratação de fabrico',alteracoes:'Alteração ao registo de orçamentos',novos:'Orçamento novo'};
 function resumo(d){if(d==null)return'<i>apagada</i>';let t=d;if(d&&typeof d==='object'){const v=d.v!==undefined?d.v:d;try{t=typeof v==='string'?v:JSON.stringify(v)}catch(e){t=String(v)}}t=String(t);return esc(t.length>220?t.slice(0,220)+'…':t)}
 function escolherConflito(q,atual){return new Promise(res=>{const d=document.createElement('div');d.className='dlg';
   const quem=atual?(atual.nome||INFO&&INFO.nomes&&INFO.nomes[atual.u]||atual.u||'outra pessoa'):'outra pessoa';
@@ -242,22 +248,335 @@ async function carregar(t,f){
   catch(e){m.textContent=e.message}}
 function frame(t){if(F[t])return F[t];const f=document.createElement('iframe');f.title=CURTO[t];$('#main').appendChild(f);F[t]=f;carregar(t,f);return f}
 function grupoDe(t){return GRUPOS.find(g=>g.seps.includes(t))}
-function desenharNav(){const g=tab==='u'?null:grupoDe(tab);
+function desenharNav(){const g=tab==='u'||tab==='i'?null:grupoDe(tab);$('#nav').hidden=tab==='i';
   for(const b of document.querySelectorAll('#nav button'))b.setAttribute('aria-current',!!g&&b.dataset.g===g.id);
   const s2=$('#sub2');const ss=g?g.seps.filter(s=>SEPS.includes(s)):[];s2.hidden=ss.length<2;s2.innerHTML='';
   for(const s of ss){const b=document.createElement('button');b.role='tab';b.id='t-'+s;b.textContent=CURTO[s];b.setAttribute('aria-selected',s===tab);b.onclick=()=>show(s);s2.appendChild(b)}
   $('#bUt').setAttribute('aria-pressed',tab==='u')}
 function show(t){tab=t;if(t!=='u'){const g=grupoDe(t);if(g)ULT[g.id]=t}desenharNav();for(const k of SEPS){if(F[k]){F[k].hidden=k!==t;const m=F[k].nextElementSibling;if(m&&m.className==='msg')m.hidden=k!==t}}
-  const a=$('#adm');if(a)a.hidden=t!=='u';
+  const a=$('#adm');if(a)a.hidden=t!=='u';const nv=$('#nov');if(nv)nv.hidden=t!=='n';const ii=$('#ini');if(ii)ii.hidden=t!=='i';$('#cur').hidden=t==='i'||!proc;
+  if(t==='i'){inicio();hash();return}
   if(t==='u'){adm();hash();return}
+  if(t==='n'){novo();hash();return}
   const f=frame(t);f.hidden=false;push(t);hash()}
 function setProc(p){if(p===proc)return;proc=p;if(!p)pof='';$('#cur').hidden=!p;$('#curn').textContent=p.replace(/^MM-/,'');hash()}
-const TN={r:'rentabilidade',p:'planeamento',g:'gantt',h:'horas',o:'orcreal',c:'orcamentos',f:'funcionarios',u:'utilizadores'};
+const TN={i:'inicio',r:'rentabilidade',p:'planeamento',g:'gantt',h:'horas',o:'orcreal',n:'novo-orcamento',c:'orcamentos',f:'funcionarios',u:'utilizadores'};
 function hash(){const h=TN[tab]+(proc?'-'+proc.slice(3):'');if(location.hash.slice(1)!==h)history.replaceState(null,'',location.pathname+'#'+h)}
 window.__inoOpen=(t,p)=>{if(!SEPS.includes(t))return;setProc(p);show(t)};
 $('#curx').onclick=()=>{setProc('');push(tab)};
-setInterval(()=>{if(!tab||tab==='u'||Date.now()<(hold[tab]||0))return;const p=readProc(tab);if(tab!=='p'&&tab!=='c'&&p){const o=ofOf(readHash(tab));if(p===proc||p!==last[tab])pof=o}if(p!=null&&p!==last[tab]){last[tab]=p;if(p!==proc)setProc(p)}},500);
+setInterval(()=>{if(!tab||tab==='u'||tab==='n'||tab==='i'||Date.now()<(hold[tab]||0))return;const p=readProc(tab);if(tab!=='p'&&tab!=='c'&&p){const o=ofOf(readHash(tab));if(p===proc||p!==last[tab])pof=o}if(p!=null&&p!==last[tab]){last[tab]=p;if(p!==proc)setProc(p)}},500);
 
+/* ---------- leitura de um Excel de orçamento (.xlsx) no navegador, sem bibliotecas ----------
+   Mesmas regras dos programas da ferramenta (phc_sheet.py e orc_ler_excel.py):
+   - folha "PHC": decomposição por linha (sem cabeçalho); o nome de cada coluna lê-se na folha compilada
+     (a que tem a linha com "Aquisição" e "Preço seco"); desfasamento = coluna de "Preço seco" − 22;
+   - folhas de cálculo: as que têm essa linha de cabeçalho; contam as que têm decomposição (custos ≥ 40% do total).
+   Sem fatores de ajustamento: valores e horas como estão no Excel. */
+const OL=(()=>{
+const COL={4:'material',8:'producao',9:'tratamento',10:'extra',11:'preparacao',12:'logistica',13:'qualidade',14:'projeto',16:'montagem',17:'viagens',18:'elevacao',19:'garantias',20:'encargos',21:'estrutura',23:'lucro',24:'comissao'};
+const NOMES=[[/^aquisi|^achat/,'material'],[/^producao$|^production$/,'producao'],
+ [/pintura|tratamento|esmeril|microesfera|galva|peinture/,'tratamento'],[/^embalage/,'emb'],[/^extra$|paraf/,'extra'],
+ [/^preparacao/,'preparacao'],[/logistica|transporte|contentor/,'logistica'],[/qualidade|ensaio/,'qualidade'],
+ [/^projec?to|levantamento/,'projeto'],[/^montagem( homens)?$/,'montagem'],[/^viage|estadia|alimentacao|pos-?venda/,'viagens'],
+ [/gruas|cargas|meios eleva|plat\. e manit/,'elevacao'],[/^garantia/,'garantias'],[/^encargos/,'encargos'],[/estrutura/,'estrutura'],
+ [/^lucro/,'lucro'],[/^comiss/,'comissao']];
+const PM=/blanc|pr[ée]-?montag|pre-?assembl|pr[ée] ?montag|montagem em branco/i;
+const CUSTO=['material','producao','tratamento','extra','emb','preparacao','logistica','qualidade','projeto','montagem','viagens','elevacao','garantias','encargos'];
+const nz=s=>String(s??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^\x00-\x7f]/g,'').toLowerCase().trim();
+const num=x=>typeof x==='number'&&isFinite(x)?x:0;
+const isStr=x=>typeof x==='string';
+
+/* --- zip + xml --- */
+async function inflate(u8){const ds=new DecompressionStream('deflate-raw');const w=ds.writable.getWriter();w.write(u8);w.close();
+  return new Uint8Array(await new Response(ds.readable).arrayBuffer())}
+async function unzip(buf){const u=new Uint8Array(buf),dv=new DataView(buf),td=new TextDecoder();
+  let e=u.length-22;while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;if(e<0)throw new Error('O ficheiro não é um Excel .xlsx válido.');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};
+  for(let i=0;i<n;i++){const m=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),fl=dv.getUint16(p+28,true),xl=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),off=dv.getUint32(p+42,true);
+    const name=td.decode(u.subarray(p+46,p+46+fl));p+=46+fl+xl+cl;
+    out[name]=async()=>{const l=off+30+dv.getUint16(off+26,true)+dv.getUint16(off+28,true);const d=u.subarray(l,l+cs);return td.decode(m===0?d:await inflate(d))}}
+  return out}
+const unx=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(_,d)=>String.fromCodePoint(+d)).replace(/&#x([0-9a-f]+);/gi,(_,h)=>String.fromCodePoint(parseInt(h,16))).replace(/&amp;/g,'&');
+const txt=x=>unx([...x.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(m=>m[1]).join(''));
+const colN=r=>{let c=0;for(const ch of r.match(/^[A-Z]+/)[0])c=c*26+ch.charCodeAt(0)-64;return c-1};
+async function lerXlsx(buf){
+  const Z=await unzip(buf);const g=async k=>Z[k]?await Z[k]():'';
+  const wb=await g('xl/workbook.xml'),rels=await g('xl/_rels/workbook.xml.rels');
+  const R={};for(const m of rels.matchAll(/<Relationship\b[^>]*>/g)){const id=(m[0].match(/Id="([^"]+)"/)||[])[1],t=(m[0].match(/Target="([^"]+)"/)||[])[1];if(id)R[id]=t}
+  const ss=[];const sx=await g('xl/sharedStrings.xml');for(const m of sx.matchAll(/<si>([\s\S]*?)<\/si>/g))ss.push(txt(m[1]));
+  const sheets=[];
+  for(const m of wb.matchAll(/<sheet\b[^>]*>/g)){const nm=unx((m[0].match(/name="([^"]*)"/)||[])[1]||''),rid=(m[0].match(/r:id="([^"]+)"/)||m[0].match(/\bid="([^"]+)"/)||[])[1];
+    let t=R[rid]||'';t=t.startsWith('/')?t.slice(1):'xl/'+t.replace(/^\.\//,'');sheets.push({nome:nm,path:t})}
+  const core=await g('docProps/core.xml');
+  const props={por:unx((core.match(/<cp:lastModifiedBy>([\s\S]*?)<\/cp:lastModifiedBy>/)||[])[1]||''),autor:unx((core.match(/<dc:creator>([\s\S]*?)<\/dc:creator>/)||[])[1]||''),
+    gravado:((core.match(/<dcterms:modified[^>]*>(\d{4}-\d\d-\d\d)/)||[])[1])||''};
+  const cache={};
+  async function rows(nome){if(cache[nome])return cache[nome];const s=sheets.find(x=>x.nome===nome);if(!s)return[];const x=await g(s.path);const out=[];
+    for(const rm of x.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)){const ri=+((rm[1].match(/\br="(\d+)"/)||[])[1]||out.length+1)-1;const row=[];
+      for(const cm of (rm[2]||'').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)){const a=cm[1],b=cm[2]||'';const r=(a.match(/\br="([A-Z]+\d+)"/)||[])[1];const t=(a.match(/\bt="(\w+)"/)||[])[1];
+        const v=(b.match(/<v>([\s\S]*?)<\/v>/)||[])[1];let val='';
+        if(t==='s')val=v!=null?ss[+v]??'':'';else if(t==='inlineStr')val=txt(b);else if(t==='str'||t==='e')val=v!=null?unx(v):'';else if(t==='b')val=v==='1';else if(v!=null)val=+v;
+        row[r?colN(r):row.length]=val}
+      for(let i=0;i<row.length;i++)if(row[i]===undefined)row[i]='';out[ri]=row}
+    for(let i=0;i<out.length;i++)if(!out[i])out[i]=[];return cache[nome]=out}
+  return{nomes:sheets.map(s=>s.nome),props,rows}}
+
+/* --- regras de leitura --- */
+function cabecalho(rows){for(let hi=0;hi<Math.min(rows.length,80);hi++){const n=(rows[hi]||[]).map(nz);
+  if(n.some(x=>x.includes('seco'))&&n.some(x=>x.startsWith('aquisi')||x.startsWith('achat')))return{hi,n,off:n.findIndex(x=>x.includes('seco'))-22}}return null}
+async function colmap(W,phcNome){
+  for(const s of W.nomes){if(s===phcNome)continue;const rows=await W.rows(s);const h=cabecalho(rows);if(!h)continue;
+    const m={},unk=[];h.n.forEach((x,j)=>{const k=j-h.off;
+      if(k>=4&&k<=30&&/hora.*embal|embal.*hora/.test(x)){m[k]='h_emb';return}
+      if(k<4||k>24||!x||[5,6,7,15,22].includes(k))return;
+      const key=(NOMES.find(([rx])=>rx.test(x))||[])[1];if(key)m[k]=key;else unk.push([k,String(rows[h.hi][j]).trim()])});
+    for(const [k] of unk)if(COL[k])m[k]=COL[k];return{m,src:s,unk}}
+  return{m:{...COL},src:null,unk:[]}}
+function fator(r,q,tot,unit){const sec=num(r[22])+num(r[23])+num(r[24]);
+  if(sec>0&&unit)return Math.abs(sec-unit)/unit<Math.abs(sec-tot)/tot?q:1;return unit&&Math.abs(unit*q-tot)<=Math.max(1,0.005*tot)?q:1}
+async function folhaPHC(W){
+  const nome=W.nomes.find(s=>s.trim().toUpperCase().startsWith('PHC'));if(!nome)return null;
+  const {m:M,src,unk}=await colmap(W,nome);const rows=await W.rows(nome);
+  const keys=[...new Set([...Object.values(COL),...Object.values(M)])].filter(k=>k!=='h_emb');
+  const o={folha:'PHC',cols_src:src,unk,mpe:0,h_prod:0,h_m1:0,h_m2:0,h_mont:0,h_pm:0,h_emb:0,total:0,linhas:[]};for(const k of keys)o[k]=0;
+  for(let r of rows){r=[...r,...Array(30).fill('')];if(!isStr(r[1])||!r[1].trim())continue;const tot=num(r[26]),q=num(r[2])||1;if(tot<=0)continue;
+    const unit=num(r[25]),f=fator(r,q,tot,unit);o.total+=tot;
+    const L={desc:r[1].trim(),q:num(r[2]),un:isStr(r[3])?r[3].trim():'',unit,tot,hp:num(r[5])*f,hm1:num(r[6])*f,hm2:num(r[7])*f,hm:num(r[15])*f,he:0,c:{}};for(const k of keys)L.c[k]=0;
+    for(const [j,k] of Object.entries(M)){const v=num(r[+j])*f;if(k==='h_emb'){o.h_emb+=v;L.he+=v}else{o[k]+=v;L.c[k]+=v}}
+    o.h_prod+=L.hp;o.h_m1+=L.hm1;o.h_m2+=L.hm2;
+    const me=Object.entries(M).filter(([,k])=>k==='montagem').reduce((s,[j])=>s+num(r[+j]),0)*f;
+    L.pm=L.hm>0&&(PM.test(r[1])||(me>0&&me/L.hm<=22));if(L.pm){o.h_pm+=L.hm;o.mpe+=me}else o.h_mont+=L.hm;o.linhas.push(L)}
+  return o.total>0?o:null}
+async function folhasCalc(W){const out=[];
+  for(const s of W.nomes){if(s.trim().toUpperCase().startsWith('PHC'))continue;const rows=await W.rows(s);const h=cabecalho(rows);if(!h)continue;const off=h.off;
+    const M={};h.n.forEach((x,j)=>{const k=j-off;if(k<4||k>24||!x||[5,6,7,15,22].includes(k))return;const key=(NOMES.find(([rx])=>rx.test(x))||[])[1];if(key)M[k]=key});
+    const o={folha:s,total:0,h_prod:0,h_m1:0,h_m2:0,h_mont:0,h_pm:0,mpe:0,linhas:[]};for(const k of new Set(Object.values(M)))o[k]=0;
+    for(let i=h.hi+1;i<rows.length;i++){const r=[...rows[i],...Array(off+30).fill('')];const d=off+1>=0?r[off+1]:'';
+      if(!isStr(d)||!d.trim())continue;const tot=num(r[off+26]),q=num(r[off+2])||1;if(tot<=0||/^\s*total/i.test(d))continue;
+      const R=r.slice(off);const unit=num(R[25]),f=fator(R,q,tot,unit);o.total+=tot;
+      const L={desc:d.trim(),q:num(R[2]),un:isStr(R[3])?R[3].trim():'',unit,tot,hp:num(R[5])*f,hm1:num(R[6])*f,hm2:num(R[7])*f,hm:num(R[15])*f,c:{}};
+      for(const [j,k] of Object.entries(M)){const v=num(R[+j])*f;o[k]+=v;L.c[k]=(L.c[k]||0)+v}
+      o.h_prod+=L.hp;o.h_m1+=L.hm1;o.h_m2+=L.hm2;o.h_mont+=L.hm;o.linhas.push(L)}
+    if(o.total>0)out.push(o)}
+  return out}
+const temDec=c=>CUSTO.reduce((s,k)=>s+(c[k]||0),0)>=0.4*c.total;
+async function capa(W){const nome=W.nomes.find(s=>/capa/i.test(s));if(!nome)return{};const rows=(await W.rows(nome)).slice(0,40);const o={};
+  for(const r of rows)for(const x of r){
+    if(typeof x==='number'&&x>40000&&x<60000&&!o.data){const d=new Date(Math.round((x-25569)*864e5));o.data=d.toISOString().slice(0,10)}
+    if(isStr(x)){const t=x.trim();let m;
+      if(!o.num&&(m=t.match(/OR[ÇC]A?\.?\s*N[º°o.]*\s*([0-9]{2}\.[0-9]{3}(?:\.[0-9]{2}){0,2})/i)))o.num=m[1];
+      else if(!o.obra&&(m=t.match(/^(?:OBRA|PROJET|PROJECT|CHANTIER)\s*[:\-–]\s*(.+)/i)))o.obra=m[1].trim();
+      else if(!o.att&&(m=t.match(/^(?:ATT|A\/C|À ATTENTION DE|ATTN)\.?\s*[:\-–]?\s*(.+)/i)))o.att=m[1].replace(/^(Sr\.?|Sra\.?|Eng\.?|M\.|Mme\.?|Mr\.?)\s+/i,'').trim()}}
+  return o}
+/* lê tudo o que interessa de um .xlsx */
+async function ler(buf){return lerW(await lerXlsx(buf))}
+async function lerW(W){
+  const [phc,calc,cp]=await Promise.all([folhaPHC(W),folhasCalc(W),capa(W)]);
+  return{folhas:W.nomes,props:W.props,capa:cp,phc,calc:calc.filter(temDec),calcSemDec:calc.filter(c=>!temDec(c)).map(c=>({folha:c.folha,total:c.total}))}}
+/* junta as fontes escolhidas (PHC sozinha, ou uma ou mais folhas de cálculo) */
+function juntar(L){const r={folha:L.map(c=>c.folha).join(' + '),total:0,linhas:[]};
+  for(const c of L){for(const [k,v] of Object.entries(c))if(typeof v==='number')r[k]=(r[k]||0)+v;r.linhas.push(...c.linhas.map(l=>({...l,folha:c.folha})))}return r}
+return{ler,lerW,juntar,CUSTO,lerXlsx}})();
+
+/* ---------- Novo orçamento: lê o Excel do orçamento na pasta O:\Orçamentos AAAA (só num PC com Chrome/Edge) ----------
+   A pasta é escolhida uma vez por ano e fica lembrada neste computador (IndexedDB). Nada é escrito no O:.
+   O orçamento criado fica na coleção "novos" da GestInoc e aparece no Registo de orçamentos até entrar no Excel do registo. */
+const PODE_PASTA=typeof window.showDirectoryPicker==='function';
+const NOV={r:null,cand:[],fontes:[],usar:[],reg:null};
+const idb=(op,k,v)=>new Promise((res,rej)=>{const q=indexedDB.open('gi-pastas',1);q.onupgradeneeded=()=>q.result.createObjectStore('h');
+  q.onerror=()=>rej(q.error);q.onsuccess=()=>{try{const t=q.result.transaction('h',op==='get'||op==='all'?'readonly':'readwrite').objectStore('h');
+    const x=op==='get'?t.get(k):op==='all'?t.getAll():op==='keys'?t.getAllKeys():op==='del'?t.delete(k):t.put(v,k);x.onsuccess=()=>res(x.result);x.onerror=()=>rej(x.error)}catch(e){rej(e)}}});
+const eur=v=>v==null||v===''?'':(+v).toLocaleString('pt-PT',{style:'currency',currency:'EUR',maximumFractionDigits:0});
+const hh=v=>v?(+v).toLocaleString('pt-PT',{maximumFractionDigits:1})+' h':'';
+const dpt=s=>s?s.slice(8,10)+'/'+s.slice(5,7)+'/'+s.slice(0,4):'';
+const RUB=[['material','Matéria-prima (aquisição)'],['producao','Produção (fabrico)'],['emb','Embalagem'],['extra','Extra / fixação'],['preparacao','Preparação'],['tratamento','Tratamento e pintura'],
+  ['logistica','Logística'],['qualidade','Qualidade'],['projeto','Projeto'],['montagem','Montagem'],['viagens','Viagens e estadias'],['elevacao','Meios de elevação'],['garantias','Garantias'],['encargos','Encargos']];
+const MEMP={};async function pastas(){let L=[];try{const ks=await idb('keys');const vs=await idb('all');L=ks.map((k,i)=>({ano:k,h:vs[i]}))}catch(e){}for(const [ano,h] of Object.entries(MEMP))if(!L.some(x=>x.ano===ano))L.push({ano,h});return L}
+async function ligarPasta(){
+  let h;try{h=await window.showDirectoryPicker({id:'gi-orc',mode:'read'})}catch(e){return}
+  const m=h.name.match(/(20\d\d)/);let ano=m?m[1]:prompt('De que ano são os orçamentos desta pasta ('+h.name+')?','20'+new Date().getFullYear().toString().slice(2));
+  if(!/^20\d\d$/.test(ano||''))return aviso('Ano inválido.');try{await idb('put',ano,h)}catch(e){MEMP[ano]=h}novoPastas()}
+async function novoPastas(){const el=$('#nvP');if(!el)return;const L=await pastas();
+  el.innerHTML=L.length?L.sort((a,b)=>b.ano-a.ano).map(p=>`<span class="tag on" style="margin-right:6px">${esc(p.ano)}: ${esc(p.h.name)} <button class="lnk" type="button" data-del="${esc(p.ano)}" aria-label="Esquecer a pasta de ${esc(p.ano)}">×</button></span>`).join(''):'<span class="sub">Ainda nenhuma pasta ligada neste computador.</span>';
+  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=async()=>{delete MEMP[b.dataset.del];try{await idb('del',b.dataset.del)}catch(x){}novoPastas()})}
+async function permissao(h){try{if(await h.queryPermission({mode:'read'})==='granted')return true;return await h.requestPermission({mode:'read'})==='granted'}catch(e){return false}}
+const MAU=/(^~\$)|\bKO\b|_ko\b|\bOLD\b|c[óo]pia/i;
+async function procurar(dir,base,cam,prof,out){
+  for await(const [nome,h] of dir.entries()){
+    if(h.kind==='directory'){if(prof<5&&!/^(03 - Fornecedores|01 - Cliente)$/i.test(nome))await procurar(h,base,cam+'\\'+nome,prof+1,out)}
+    else if(/\.(xlsx|xlsm|xls)$/i.test(nome)&&nome.includes(base)&&!MAU.test(nome)){const f=await h.getFile();out.push({nome,cam,h,f,mod:f.lastModified})}}}
+async function ler(){
+  const E=$('#nvE');E.textContent='';$('#nvR').innerHTML='';
+  const txtN=$('#nvN').value.trim().replace(/^MM-/i,'');const m=txtN.match(/^(\d{2})\.(\d{3})(?:\.(\d{2}))?(?:\.(\d{2}))?$/);
+  if(!m)return E.textContent='Escreva o número do orçamento, por exemplo 26.627 ou 26.627.01.';
+  if(!PODE_PASTA)return E.textContent='Para ler o O: abra a GestInoc num computador da Inocambra, em Chrome ou Edge.';
+  const ano='20'+m[1],base=m[1]+'.'+m[2],P=(await pastas()).find(p=>p.ano===ano);
+  if(!P)return E.textContent=`Ligue primeiro a pasta O:\\Orçamentos ${ano} (botão "Ligar pasta").`;
+  if(!await permissao(P.h))return E.textContent='Sem autorização para ler a pasta. Carregue outra vez em "Ler do O:" e aceite.';
+  $('#nvI').textContent='A procurar…';
+  const dirs=[];try{for await(const [nome,h] of P.h.entries())if(h.kind==='directory'&&(nome===base||nome.startsWith(base+' ')))dirs.push([nome,h])}
+  catch(e){$('#nvI').textContent='';return E.textContent='Não consegui ler a pasta ('+e.message+'). O computador está na rede da Inocambra?'}
+  if(!dirs.length){$('#nvI').textContent='';return E.textContent=`Não há nenhuma pasta ${base} em ${P.h.name}.`}
+  const want=txtN.length>6?txtN:base;const out=[];
+  for(const [nome,h] of dirs)await procurar(h,want,P.h.name+'\\'+nome,0,out);
+  if(!out.length&&want!==base)for(const [nome,h] of dirs)await procurar(h,base,P.h.name+'\\'+nome,0,out);
+  $('#nvI').textContent='';
+  if(!out.length)return E.textContent=`Na pasta ${dirs.map(d=>d[0]).join(' / ')} não há nenhum Excel com o número ${want}.`;
+  out.sort((a,b)=>(/02 - Proposta/i.test(b.cam)-/02 - Proposta/i.test(a.cam))||b.mod-a.mod);
+  // o último gravado (entre os da pasta da proposta, se os houver)
+  const best=out.filter(x=>/02 - Proposta/i.test(x.cam)).sort((a,b)=>b.mod-a.mod)[0]||out.sort((a,b)=>b.mod-a.mod)[0];
+  NOV.cand=out.sort((a,b)=>b.mod-a.mod);NOV.pasta=dirs[0][0];await abrir(NOV.cand.indexOf(best))}
+async function lerFicheiro(f){const buf=await f.arrayBuffer();
+  if(/\.xls$/i.test(f.name)){ // formato antigo: biblioteca SheetJS (descarregada só quando é preciso)
+    if(!window.XLSX)await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=res;s.onerror=()=>rej(new Error('Não consegui carregar o leitor de .xls (sem internet?).'));document.head.appendChild(s)});
+    const wb=XLSX.read(buf,{type:'array'});const W={nomes:wb.SheetNames,props:{por:wb.Props&&wb.Props.LastAuthor||'',autor:wb.Props&&wb.Props.Author||'',gravado:''},rows:async n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:''})};
+    return OL.lerW(W)}
+  return OL.ler(buf)}
+async function abrir(i){const c=NOV.cand[i];NOV.i=i;$('#nvI').textContent='A ler '+c.nome+'…';
+  try{NOV.r=await lerFicheiro(c.f)}catch(e){$('#nvI').textContent='';$('#nvE').textContent='Não consegui ler '+c.nome+': '+e.message;return}
+  $('#nvI').textContent='';const r=NOV.r;
+  NOV.fontes=[...(r.phc?[r.phc]:[]),...r.calc];
+  NOV.usar=r.phc?[0]:r.calc.length?[0]:[];
+  NOV.reg=await registoDe(c,r);mostrar()}
+let REGO=null;
+async function linhasRegisto(){if(REGO)return REGO;try{REGO=JSON.parse(await ficheiro('orcamentos.json')).linhas}catch(e){REGO=[]}return REGO}
+const nzs=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+async function registoDe(c,r){
+  const L=await linhasRegisto();const fm=(c.nome.match(/(\d{2}\.\d{3}(?:\.\d{2}){0,2})/)||[])[1]||'';
+  const n=r.capa.num&&r.capa.num.startsWith(fm.slice(0,6))?(r.capa.num.length>=fm.length?r.capa.num:fm):fm;
+  const b9=n.slice(0,9),rev=n.length>9?n.slice(10):'';
+  const ex=L.filter(l=>l.n===n).pop()||L.filter(l=>l.b===b9).pop()||L.filter(l=>l.b.slice(0,6)===n.slice(0,6)).pop();
+  const pm=(NOV.pasta||'').match(/^\d{2}\.\d{3}(?:\.\d{2})?\s+(.+?)\s+-\s+(.+)$/);
+  const quem=(r.props.por||'').replace(/\s*-\s*INOCAMBRA\s*/i,' ').replace(/INOCAMBRA\s*-\s*/i,'').trim();
+  const els=[...new Set(L.map(l=>l.el).filter(Boolean))];const toks=nzs(quem).split(/\s+/).filter(t=>t.length>2);
+  const el=toks.length?els.find(e=>toks.every(t=>nzs(e).includes(t))):'';
+  const o=ex?{...ex}:{c:pm?pm[1]:'',o:'',ct:'',tel:'',em:'',p:'',el:'',t:'',dp:'',tp:'',e:'',emp:'Inocambra',obs:''};
+  o.n=n;o.b=b9;o.rev=rev;if(!o.o)o.o=r.capa.obra||(pm?pm[2]:'');if(!o.ct&&r.capa.att&&r.capa.att!=='-')o.ct=r.capa.att;
+  if(!o.el)o.el=el||quem;o.ds=r.capa.data||o.ds||'';if(!o.e||o.e==='Por orçamentar')o.e=o.ds?'Em negociação':'';
+  o._ex=ex?ex.l:null;return o}
+function escolhido(){const L=NOV.usar.map(i=>NOV.fontes[i]);return L.length?OL.juntar(L):null}
+function mostrar(){const r=NOV.r,c=NOV.cand[NOV.i],o=NOV.reg,R=$('#nvR');const J=escolhido();
+  const fon=NOV.fontes.map((f,i)=>`<label class="chk" style="margin:4px 0"><input type="checkbox" data-f="${i}" ${NOV.usar.includes(i)?'checked':''}> Folha <b>${esc(f.folha)}</b> · ${eur(f.total)} · ${f.linhas.length} linha${f.linhas.length>1?'s':''}</label>`).join('')+
+    r.calcSemDec.map(f=>`<div class="sub" style="margin:2px 0 2px 24px">Folha ${esc(f.folha)} · ${eur(f.total)}: só preços, sem decomposição de custos</div>`).join('');
+  const custos=J?RUB.reduce((s,[k])=>s+(J[k]||0),0):0,est=J&&J.estrutura||0,luc=J&&J.lucro||0,com=J&&J.comissao||0,tot=J?J.total:0;
+  const hf=J?(J.h_prod||0)+(J.h_pm||0):0;
+  if(J)o.v=Math.round(tot*100)/100;
+  const F=(k,l,t='text',w='200px',extra='')=>`<div style="flex:1 1 ${w}"><label for="nv_${k}">${l}</label><input id="nv_${k}" type="${t}" value="${esc(o[k]??'')}" ${extra} style="width:100%;height:38px;padding:0 8px;border:1px solid var(--rule);border-radius:6px;background:var(--bg)"></div>`;
+  const EST=['','Em negociação','Concurso','Adjudicada','Perdida','Substituída'];
+  R.innerHTML=`
+  <div class="box"><b>Ficheiro lido</b><div class="sub" style="margin-top:4px">${esc(c.cam)}\\<b>${esc(c.nome)}</b> · gravado a ${esc(new Date(c.mod).toLocaleString('pt-PT'))}${r.props.por?' por '+esc(r.props.por):''}</div>
+   ${NOV.cand.length>1?`<label for="nvC">Outro ficheiro com o mesmo número (por regra lê-se o último gravado na pasta da proposta)</label><select id="nvC" style="height:38px;width:100%">${NOV.cand.map((x,i)=>`<option value="${i}" ${i===NOV.i?'selected':''}>${esc(x.nome)} · ${esc(new Date(x.mod).toLocaleString('pt-PT'))} · ${esc(x.cam.split('\\').slice(2).join('\\'))}</option>`).join('')}</select>`:''}
+   <div style="margin-top:10px"><b style="font-size:13px">Folhas a usar</b>${fon||'<div class="err">Este Excel não tem folha PHC nem folhas de cálculo com decomposição: só se pode lançar o valor.</div>'}
+   ${NOV.fontes.length>1?'<div class="sub">Se o orçamento tem opções, marque só a opção proposta. A folha PHC não se junta às outras.</div>':''}</div></div>
+  <div class="box"><b>Registo de orçamentos</b> <span class="sub">${o._ex?'Já está no registo (linha '+o._ex+'): os valores lidos atualizam essa linha na GestInoc.':'Ainda não está no registo.'}</span>
+   <div class="row">${F('n','Nº do orçamento','text','140px')}${F('c','Cliente')}${F('o','Obra','text','320px')}</div>
+   <div class="row">${F('ct','Contacto')}${F('tel','Telefone','text','140px')}${F('em','Email','text','220px')}${F('p','País','text','120px')}</div>
+   <div class="row">${F('el','Elaborado por','text','180px','list="nvEl"')}${F('t','Tipo de obra','text','180px','list="nvT"')}${F('dp','Data do pedido','date','150px')}${F('ds','Data de saída','date','150px')}</div>
+   <div class="row">${F('tp','Tipo de proposta','text','150px')}<div style="flex:1 1 160px"><label for="nv_e">Estado</label><select id="nv_e" style="width:100%;height:38px">${EST.map(e=>`<option ${e===o.e?'selected':''}>${e}</option>`).join('')}</select></div>
+     ${F('v','Valor da proposta (€)','number','150px','step="0.01"')}<div style="flex:1 1 160px"><label for="nv_emp">Canal</label><select id="nv_emp" style="width:100%;height:38px">${[['Inocambra','Comercial'],['MSR','Desenvolvimento de Negócio'],['PHP','PHP']].map(([v,l])=>`<option value="${v}" ${v===(o.emp||'Inocambra')?'selected':''}>${l}</option>`).join('')}</select></div></div>
+   <div class="row">${F('obs','Observações','text','100%')}</div></div>
+  ${J?`<div class="box"><b>Decomposição (${esc(J.folha)})</b><div class="tw" style="max-height:none"><table><thead><tr><th>Rubrica</th><th class="c">€</th><th class="c">% do total</th></tr></thead><tbody>
+   ${RUB.filter(([k])=>J[k]).map(([k,l])=>`<tr><td>${l}</td><td class="c">${eur(J[k])}</td><td class="c">${(100*J[k]/tot).toFixed(1)}%</td></tr>`).join('')}
+   <tr><td><b>Custos diretos</b></td><td class="c"><b>${eur(custos)}</b></td><td class="c">${(100*custos/tot).toFixed(1)}%</td></tr>
+   <tr><td>Estrutura</td><td class="c">${eur(est)}</td><td class="c">${(100*est/tot).toFixed(1)}%</td></tr>
+   <tr><td>Lucro</td><td class="c">${eur(luc)}</td><td class="c">${(100*luc/tot).toFixed(1)}%</td></tr>
+   ${com?`<tr><td>Comissão</td><td class="c">${eur(com)}</td><td class="c">${(100*com/tot).toFixed(1)}%</td></tr>`:''}
+   <tr><td><b>Total</b></td><td class="c"><b>${eur(tot)}</b></td><td class="c"></td></tr>
+   <tr><td>Margem antes de estrutura</td><td class="c">${eur(tot-custos-com)}</td><td class="c">${(100*(tot-custos-com)/tot).toFixed(1)}%</td></tr>
+   ${hf?`<tr><td>Margem antes de estrutura por hora de fabrico</td><td class="c">${eur((tot-custos-com)/hf)}/h</td><td class="c"></td></tr>`:''}</tbody></table></div>
+   <b style="display:block;margin-top:14px">Horas orçadas</b><table><tbody>
+   <tr><td>Fabrico (produção)</td><td class="c">${hh(J.h_prod)||'0 h'}</td></tr>${J.h_pm?`<tr><td>Pré-montagem na fábrica</td><td class="c">${hh(J.h_pm)}</td></tr>`:''}
+   ${J.h_m1||J.h_m2?`<tr><td>Máquinas</td><td class="c">${hh((J.h_m1||0)+(J.h_m2||0))}</td></tr>`:''}${J.h_mont?`<tr><td>Montagem no cliente</td><td class="c">${hh(J.h_mont)}</td></tr>`:''}
+   ${J.h_emb?`<tr><td>Embalagem</td><td class="c">${hh(J.h_emb)}</td></tr>`:''}</tbody></table></div>
+  <div class="box"><b>Valores para o PHC</b> <span class="sub">${J.linhas.length} linha${J.linhas.length>1?'s':''}, valores totais de cada linha</span>
+   <div class="tw" style="margin-top:8px"><table id="nvPHC"><thead><tr><th>Designação</th><th class="c">Qtd.</th><th class="c">Total</th><th class="c">Aquisição</th><th class="c">H. produção</th><th class="c">Produção</th><th class="c">Tratamento</th><th class="c">Preparação</th><th class="c">Montagem</th><th class="c">H. montagem</th></tr></thead><tbody>
+   ${J.linhas.map(l=>`<tr><td>${esc(l.desc.slice(0,140))}</td><td class="c">${esc(l.q||'')} ${esc(l.un||'')}</td><td class="c">${eur(l.tot)}</td><td class="c">${eur(l.c.material)}</td><td class="c">${hh(l.hp)}</td><td class="c">${eur(l.c.producao)}</td><td class="c">${eur(l.c.tratamento)}</td><td class="c">${eur(l.c.preparacao)}</td><td class="c">${eur(l.c.montagem)}</td><td class="c">${hh(l.hm)}</td></tr>`).join('')}
+   </tbody></table></div><div class="row" style="margin-top:8px"><button class="btn" type="button" id="nvCP">Copiar para o PHC (Excel)</button></div></div>`:''}
+  <datalist id="nvEl">${[...new Set((REGO||[]).map(l=>l.el).filter(Boolean))].sort().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <datalist id="nvT">${[...new Set((REGO||[]).map(l=>l.t).filter(Boolean))].sort().map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+  <div class="row" style="position:sticky;bottom:0;background:var(--bg);padding:10px 0"><button class="btn pri" type="button" id="nvG">Guardar na GestInoc</button><button class="btn" type="button" id="nvCR">Copiar linha para o registo (Excel)</button><span class="sub" id="nvOk"></span></div>
+  <div class="err" id="nvE2" role="alert"></div>`;
+  R.querySelectorAll('[data-f]').forEach(x=>x.onchange=()=>{lerCampos();const i=+x.dataset.f,isPHC=NOV.fontes[i].folha==='PHC';
+    if(x.checked)NOV.usar=isPHC?[i]:[...NOV.usar.filter(j=>NOV.fontes[j].folha!=='PHC'),i];else NOV.usar=NOV.usar.filter(j=>j!==i);mostrar()});
+  const cs=$('#nvC');if(cs)cs.onchange=()=>abrir(+cs.value);
+  $('#nvG').onclick=guardar;$('#nvCR').onclick=()=>{lerCampos();copiar(tsvRegisto(),'Linha copiada: cole-a no Orçamentos '+('20'+o.n.slice(0,2))+'.xlsx, na coluna A.')};
+  const cp=$('#nvCP');if(cp)cp.onclick=()=>copiar(tsvPHC(),'Linhas copiadas, com cabeçalho: cole-as num Excel.')}
+function lerCampos(){const o=NOV.reg;for(const k of ['n','c','o','ct','tel','em','p','el','t','dp','ds','tp','v','obs']){const i=$('#nv_'+k);if(i)o[k]=k==='v'?(i.value===''?null:+i.value):i.value.trim()}
+  o.e=$('#nv_e').value;o.emp=$('#nv_emp').value;o.b=o.n.slice(0,9);o.rev=o.n.length>9?o.n.slice(10):''}
+const dxl=s=>s?dpt(s):'';
+function tsvRegisto(){const o=NOV.reg,M=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+  const cel=v=>String(v??'').replace(/[\t\r\n]+/g,' ');const val=v=>v==null||v===''?'':String(v).replace('.',',');
+  return [o.b,o.rev,o.c,o.ct,o.tel,o.em,o.o,o.p,o.el,o.t,dxl(o.dp),dxl(o.ds),o.tp,o.e,val(o.v),o.am&&o.e==='Adjudicada'?M[+o.am.slice(5,7)-1]:'',o.e==='Adjudicada'?val(o.va):'',o.emp==='Inocambra'?'':o.emp,o.obs,dxl(o.do)].map(cel).join('\t')}
+function tsvPHC(){const J=escolhido();const n=v=>v?String(Math.round(v*100)/100).replace('.',','):'';const ks=['material','producao','tratamento','extra','preparacao','logistica','qualidade','projeto','montagem','viagens','elevacao','garantias','encargos','estrutura','lucro','comissao'];
+  const NM={estrutura:'Estrutura',lucro:'Lucro',comissao:'Comissão'};const H=['Designação','Qtd.','Un.','Preço unit.','Total','H. produção','H. máquina 1','H. máquina 2','H. montagem',...ks.map(k=>NM[k]||(RUB.find(r=>r[0]===k)||[])[1]||k)];
+  return [H.join('\t'),...J.linhas.map(l=>[l.desc.replace(/[\t\r\n]+/g,' '),n(l.q),l.un,n(l.unit),n(l.tot),n(l.hp),n(l.hm1),n(l.hm2),n(l.hm),...ks.map(k=>n(l.c[k]))].join('\t'))].join('\r\n')}
+async function copiar(t,msg){try{await navigator.clipboard.writeText(t);$('#nvOk').textContent=msg}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();$('#nvOk').textContent=msg}}
+async function guardar(){lerCampos();const o=NOV.reg,c=NOV.cand[NOV.i],J=escolhido(),E=$('#nvE2');E.textContent='';
+  if(!/^\d{2}\.\d{3}\.\d{2}(\.\d{2})?$/.test(o.n))return E.textContent='O número deve ser do tipo 26.627.01 (ou 26.627.01.02 numa revisão).';
+  const dec=J?Object.fromEntries(['total','h_prod','h_pm','h_m1','h_m2','h_mont','h_emb','mpe',...OL.CUSTO,'estrutura','lucro','comissao'].filter(k=>J[k]).map(k=>[k,Math.round(J[k]*100)/100])):null;
+  const data={...Object.fromEntries(['n','b','rev','c','ct','tel','em','o','p','el','t','dp','ds','tp','e','v','emp','obs'].map(k=>[k,o[k]??''])),
+    ficheiro:{nome:c.nome,pasta:c.cam,gravado:new Date(c.mod).toISOString().slice(0,10),por:NOV.r.props.por||''},folhas:J?J.folha:'',dec,
+    linhas:J?J.linhas.slice(0,400).map(l=>({d:l.desc.slice(0,160),q:l.q,un:l.un,t:Math.round(l.tot*100)/100,hp:+(l.hp||0).toFixed(2),hm:+(l.hm||0).toFixed(2),c:Object.fromEntries(Object.entries(l.c).filter(([,v])=>v).map(([k,v])=>[k,Math.round(v*100)/100]))})):[],
+    lido:new Date().toISOString(),por:EU.email};
+  try{await DB.doc('novos/'+o.n.replace(/\./g,'_')).set(data);$('#nvOk').textContent='Guardado. Aparece no Registo de orçamentos.';novoLista();if(F.c)carregar('c',F.c)}
+  catch(e){E.textContent=/desconhecida/i.test(e.message)?'O servidor da GestInoc ainda não tem esta função (falta atualizá-lo).':e.message}}
+let NOVOS=[];
+function novoLista(){const el=$('#nvL');if(!el)return;
+  listar('novos').catch(e=>{el.innerHTML='<span class="sub">'+esc(/desconhecida/i.test(e.message)?'O servidor ainda não foi atualizado para guardar orçamentos novos.':e.message)+'</span>'})}
+function desenharLista(docs){NOVOS=docs;const el=$('#nvL');if(!el)return;
+  el.innerHTML=docs.length?`<div class="tw"><table><thead><tr><th>Nº</th><th>Cliente</th><th>Obra</th><th class="c">Valor</th><th>Estado</th><th>Ficheiro</th><th>Lido</th><th></th></tr></thead><tbody>${docs.map(d=>d.data()).sort((a,b)=>(b.lido||'').localeCompare(a.lido||'')).map(x=>`<tr><td>${esc(x.n)}</td><td>${esc(x.c)}</td><td>${esc(x.o)}</td><td class="c">${eur(x.v)}</td><td>${esc(x.e)}</td><td class="sub">${esc(x.ficheiro&&x.ficheiro.nome||'')}</td><td class="sub">${esc((x.lido||'').slice(0,10))} ${esc((INFO.nomes||{})[x.por]||x.por||'')}</td>
+   <td><button class="btn" type="button" data-ab="${esc(x.n)}">Abrir</button> ${EU.alt.includes('orc')?`<button class="btn" type="button" data-ap="${esc(x.n)}">Apagar</button>`:''}</td></tr>`).join('')}</tbody></table></div>
+   <p class="sub">Quando o orçamento entrar no Excel do registo e os dados forem atualizados, a linha do Excel passa a valer; pode então apagá-lo daqui.</p>`:'<span class="sub">Nenhum ainda.</span>';
+  el.querySelectorAll('[data-ap]').forEach(b=>b.onclick=async()=>{if(!confirm('Apagar o orçamento '+b.dataset.ap+' da GestInoc? (O Excel não muda.)'))return;await DB.doc('novos/'+b.dataset.ap.replace(/\./g,'_')).delete();if(F.c)carregar('c',F.c)});
+  el.querySelectorAll('[data-ab]').forEach(b=>b.onclick=()=>{const x=docs.map(d=>d.data()).find(y=>y.n===b.dataset.ab);if(!x)return;verGuardado(x)})}
+function verGuardado(x){const d=document.createElement('div');d.className='dlg';const D=x.dec||{};
+  d.innerHTML=`<div class="card" role="dialog" style="width:min(720px,100%);max-height:90vh;overflow:auto"><h1 style="font-size:18px">${esc(x.n)} · ${esc(x.c)}</h1><p>${esc(x.o)}</p>
+  <p class="sub">${esc(x.ficheiro&&x.ficheiro.pasta||'')}\\${esc(x.ficheiro&&x.ficheiro.nome||'')} · folhas ${esc(x.folhas)}</p>
+  <table><tbody><tr><td>Valor</td><td class="c">${eur(x.v)}</td></tr>${RUB.filter(([k])=>D[k]).map(([k,l])=>`<tr><td>${l}</td><td class="c">${eur(D[k])}</td></tr>`).join('')}
+  <tr><td>Estrutura</td><td class="c">${eur(D.estrutura)}</td></tr><tr><td>Lucro</td><td class="c">${eur(D.lucro)}</td></tr>
+  <tr><td>Horas de fabrico</td><td class="c">${hh(D.h_prod)}</td></tr>${D.h_pm?`<tr><td>Pré-montagem</td><td class="c">${hh(D.h_pm)}</td></tr>`:''}${D.h_mont?`<tr><td>Montagem no cliente</td><td class="c">${hh(D.h_mont)}</td></tr>`:''}</tbody></table>
+  <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn pri" type="button">Fechar</button></div></div>`;
+  d.querySelector('button').onclick=()=>d.remove();document.body.appendChild(d)}
+async function novo(){let a=$('#nov');
+  if(!a){a=document.createElement('section');a.id='nov';a.className='adm';$('#main').appendChild(a);
+    a.innerHTML=`<h2>Novo orçamento</h2>
+    <div class="box"><b>Ler o orçamento do O:</b>
+     <p class="sub" style="margin:4px 0 8px">${PODE_PASTA?'Escreva o número: a GestInoc procura a pasta do orçamento e lê o último Excel gravado (folha PHC ou folhas de cálculo). Nada é escrito no O:.':'Para ler o O: abra a GestInoc num computador da Inocambra, em Chrome ou Edge. Aqui pode ver os orçamentos já criados.'}</p>
+     ${PODE_PASTA?`<div class="row" style="margin-bottom:8px"><span class="sub">Pastas ligadas neste computador:</span><span id="nvP"></span><button class="btn" type="button" id="nvLP">Ligar pasta…</button></div>
+     <form id="nvF" class="row"><div style="flex:0 1 220px"><label for="nvN">Nº do orçamento</label><input id="nvN" type="text" inputmode="decimal" placeholder="26.627 ou 26.627.01" autocomplete="off"></div>
+      <button class="btn pri" type="submit" style="align-self:flex-end;margin-bottom:3px">Ler do O:</button><span class="sub" id="nvI" style="align-self:flex-end;margin-bottom:10px"></span></form>`:''}
+     <div class="err" id="nvE" role="alert"></div></div>
+    <div id="nvR"></div>
+    <div class="box"><b>Criados na GestInoc</b><div id="nvL" style="margin-top:8px"><span class="sub">A carregar…</span></div></div>`;
+    if(PODE_PASTA){$('#nvLP').onclick=ligarPasta;$('#nvF').onsubmit=e=>{e.preventDefault();ler()};novoPastas();linhasRegisto()}
+    DB.collection('novos').onSnapshot(s=>desenharLista(s.docs),e=>{const el=$('#nvL');if(el)el.innerHTML='<span class="sub">'+esc(/desconhecida/i.test(e.message)?'O servidor ainda não foi atualizado para guardar orçamentos novos.':e.message)+'</span>'})}
+  a.hidden=false}
+/* os orçamentos criados aparecem no separador Registo de orçamentos (até entrarem no Excel do registo) */
+async function juntarNovos(nome,txt){
+  if(nome!=='orcamentos.json'&&nome!=='orcdet.json')return txt;
+  let L=[];try{if(!LIST.novos)await listar('novos');L=comFila('novos',LIST.novos||[]).map(x=>x.data).filter(Boolean)}catch(e){return txt}
+  if(!L.length)return txt;let J;try{J=JSON.parse(txt)}catch(e){return txt}
+  if(nome==='orcamentos.json'){
+    for(const x of L){const nota='Lido do Excel na GestInoc a '+dpt((x.lido||'').slice(0,10))+(x.ficheiro?' ('+x.ficheiro.nome+')':'');
+      const ex=J.linhas.filter(l=>l.n===x.n);
+      if(ex.length){for(const l of ex){if(x.v!=null&&x.v!=='')l.v=x.v;if(x.ds)l.ds=x.ds;if(x.e&&l.e==='Por orçamentar')l.e=x.e;l.obs=(l.obs?l.obs+' · ':'')+nota}}
+      else J.linhas.push({l:'GestInoc',n:x.n,b:x.b,c:x.c,ct:x.ct,tel:x.tel,em:x.em,o:x.o,p:x.p,el:x.el,t:x.t,dp:x.dp,ds:x.ds,tp:x.tp,e:x.e||(x.ds?'Sem estado':'Por orçamentar'),v:x.v===''?null:x.v,
+        am:'',va:null,emp:x.emp||'Inocambra',obs:(x.obs?x.obs+' · ':'')+nota+'; ainda não está no Excel do registo',do:'',pr:''})}}
+  else{J.xo=J.xo||{};
+    for(const x of L){if(!x.dec)continue;const D=x.dec,e={n:x.n,f:x.ficheiro&&x.ficheiro.nome||'',tot:D.total,hp:D.h_prod||0,hm:D.h_mont||0,hpm:D.h_pm||0,prep:D.preparacao||0,mat:D.material||0,prod:D.producao||0,trat:D.tratamento||0,
+      c:Object.fromEntries(Object.entries(D).filter(([k])=>!/^h_|^total$|^mpe$/.test(k))),note:'Lido na GestInoc: folhas '+(x.folhas||''),sv:x.ficheiro&&x.ficheiro.gravado||'',by:x.ficheiro&&x.ficheiro.por||'',alt:[],ult:true,pasta:x.ficheiro&&x.ficheiro.pasta||''};
+      const k=x.n.slice(0,9);J.xo[k]=(J.xo[k]||[]).filter(y=>y.n!==x.n).concat([e])}}
+  return JSON.stringify(J)}
+
+/* ---------- início: escolher a área (só as que a pessoa pode ver) ---------- */
+function inicio(){let a=$('#ini');
+  if(!a){a=document.createElement('section');a.id='ini';a.className='adm ini';$('#main').appendChild(a)}
+  const G=GRUPOS.map(g=>({...g,ss:g.seps.filter(s=>SEPS.includes(s))})).filter(g=>g.ss.length);
+  a.innerHTML=`<div class="iniw"><h2>Olá, ${esc((EU.nome||'').split(' ')[0])}</h2><p class="sub" style="font-size:14px;margin:0 0 18px">Escolha a área.</p><div class="tiles">
+   ${G.map(g=>`<button class="tile" type="button" data-g="${g.id}"><b>${esc(g.nome)}</b><span>${esc(g.txt)}</span><em>${g.ss.map(s=>esc(CURTO[s])).join(' · ')}</em></button>`).join('')}
+   ${EU.admin?`<button class="tile adm2" type="button" data-u="1"><b>Utilizadores</b><span>Contas, convites e o que cada pessoa pode ver</span><em>Só para o administrador</em></button>`:''}</div></div>`;
+  a.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const g=G.find(x=>x.id===b.dataset.g);show(ULT[g.id]&&g.ss.includes(ULT[g.id])?ULT[g.id]:g.ss[0])});
+  const u=a.querySelector('[data-u]');if(u)u.onclick=()=>show('u');a.hidden=false;a.querySelector('.tile')&&a.querySelector('.tile').focus({preventScroll:true})}
 /* ---------- arranque ---------- */
 async function arrancar(){
   let r=null;
@@ -267,18 +586,20 @@ async function arrancar(){
   INFO=r;EU=r.eu;
   $('#ent').hidden=true;$('#bar').hidden=false;$('#main').hidden=false;
   $('#who').textContent=EU.nome;
-  SEPS=SEP_ORD.filter(s=>EU.sep.includes(s));
+  SEPS=SEP_ORD.filter(s=>s==='n'?EU.sep.includes('c')&&EU.alt.includes('orc'):EU.sep.includes(s));
   const nav=$('#nav');nav.innerHTML='';
   for(const g of GRUPOS){const ss=g.seps.filter(s=>SEPS.includes(s));if(!ss.length)continue;
     const b=document.createElement('button');b.type='button';b.dataset.g=g.id;b.textContent=g.nome;b.onclick=()=>show(ULT[g.id]&&ss.includes(ULT[g.id])?ULT[g.id]:ss[0]);nav.appendChild(b)}
   $('#bUt').hidden=!EU.admin;$('#bUt').onclick=()=>show('u');
   if(!SEPS.length&&!EU.admin){$('#main').innerHTML='<div class="msg">Ainda não tem separadores autorizados. Fale com o administrador.</div>';return}
   const h=decodeURIComponent(location.hash.slice(1));let t=Object.keys(TN).find(k=>h.startsWith(TN[k]));
-  if(!t||(t!=='u'&&!SEPS.includes(t))||(t==='u'&&!EU.admin))t=SEPS[0]||'u';
+  const GV=GRUPOS.filter(g=>g.seps.some(s=>SEPS.includes(s)));$('#bIni').onclick=()=>show(GV.length+(EU.admin?1:0)>1?'i':tab);
+  if(!t||(t!=='u'&&t!=='i'&&!SEPS.includes(t))||(t==='u'&&!EU.admin))t=GV.length+(EU.admin?1:0)>1?'i':(SEPS[0]||'u');
+  if(t==='i'&&GV.length+(EU.admin?1:0)<2)t=SEPS[0]||'u';
   if(norm(h))setProc(norm(h));show(t);{const f=lerFila(),g=f.filter(q=>!q.u||q.u===EU.email);if(g.length!==f.length)gravarFila(g)}mostrarFila();enviarFila();
 }
 addEventListener('hashchange',()=>{if(!EU)return;const h=decodeURIComponent(location.hash.slice(1));const t=Object.keys(TN).find(k=>h.startsWith(TN[k]));
-  if(!t||(t!=='u'&&!SEPS.includes(t))||(t==='u'&&!EU.admin))return;const p=norm(h);if(p&&p!==proc){setProc(p);for(const k of Object.keys(F))push(k)}show(t)});
+  if(!t||(t!=='u'&&t!=='i'&&!SEPS.includes(t))||(t==='u'&&!EU.admin))return;const p=norm(h);if(p&&p!==proc){setProc(p);for(const k of Object.keys(F))push(k)}show(t)});
 $('#bAtu').onclick=async()=>{const old=INFO&&INFO.versoes||{};try{const r=await api('eu');online(true);INFO=r;EU=r.eu;localStorage.setItem('gi_info',JSON.stringify(r));
   let n=0;for(const t of Object.keys(F)){if(r.versoes[PAG[t]]!==old[PAG[t]]||(t==='r'&&r.versoes['dados.json']!==old['dados.json'])||(t==='o'&&r.versoes['orcreal.json']!==old['orcreal.json'])||(t==='f'&&r.versoes['pessoas.json']!==old['pessoas.json'])||(t==='c'&&(r.versoes['orcamentos.json']!==old['orcamentos.json']||r.versoes['orcdet.json']!==old['orcdet.json']))){carregar(t,F[t]);n++}}
   aviso(n?'Dados novos carregados ('+n+' separador'+(n>1?'es':'')+').':'Já tem os dados mais recentes.')}catch(e){aviso(e.message)}};
@@ -305,7 +626,7 @@ async function sairLocal(){SES='';localStorage.removeItem('gi_sessao');localStor
   for(const k of Object.keys(localStorage))if(k.startsWith('gi_db_'))localStorage.removeItem(k);
   try{await caches.delete(CN)}catch(e){}SUBS.forEach(clearInterval);SUBS.length=0;
   for(const t of Object.keys(F)){F[t].remove();delete F[t]}document.querySelectorAll('#main .msg').forEach(m=>m.remove());
-  $('#bar').hidden=true;$('#main').hidden=true;EU=null;INFO=null;tab='';const a=$('#adm');if(a)a.remove()}
+  $('#bar').hidden=true;$('#main').hidden=true;EU=null;INFO=null;tab='';const a=$('#adm');if(a)a.remove();const nv=$('#nov');if(nv)nv.remove();REGO=null}
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
 /* ---------- ecrã de entrada ---------- */
