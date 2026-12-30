@@ -116,7 +116,7 @@ td.c,th.c{text-align:center}
 <script>
 'use strict';
 const API='https://script.google.com/macros/s/AKfycbwlHeS_1TZ1nxZkQp69tPI72SyurK3cT5d07Vao0MpnGO1kWrJ9sHHGLbncdqaPpnWY/exec';
-const VERSAO_APP='GestInoc 1.7 (30 dez 2026)';
+const VERSAO_APP='GestInoc 1.8 (30 dez 2026)';
 const $=s=>document.querySelector(s);
 const SEP_ORD=['r','p','g','o','c','n','f','h'];
 const GRUPOS=[{id:'proc',nome:'Processos',seps:['r','p','g','o'],txt:'Rentabilidade, planeamento e obras'},{id:'orc',nome:'Orçamentos',seps:['c','n'],txt:'Propostas em aberto, adjudicadas e perdidas'},{id:'pes',nome:'Pessoas',seps:['f','h'],txt:'Funcionários e horas de cada pessoa'}];
@@ -692,20 +692,33 @@ let UL=[];
 async function adm(){let a=$('#adm');
   if(!a){a=document.createElement('section');a.id='adm';a.className='adm';$('#main').appendChild(a);
     a.innerHTML=`<h2>Utilizadores</h2>
-    <div class="box"><b>Novo utilizador</b><p class="sub" style="margin:4px 0 0">Recebe por email um convite para escolher a sua password (válido 14 dias). Escolha o que pode ver e alterar.</p>
+    <div class="box"><b>Novo utilizador</b><p class="sub" style="margin:4px 0 0">A app prepara um convite para a pessoa escolher a sua password (válido 14 dias). O convite segue do seu email da Inocambra: a app abre-o no seu programa de email para o rever e enviar. Escolha o que a pessoa pode ver e alterar.</p>
      <form id="fNovo"><div class="row" style="margin-top:8px"><div style="flex:1 1 200px"><label for="nNome">Nome</label><input id="nNome" type="text" required></div>
      <div style="flex:1 1 240px"><label for="nEmail">Email</label><input id="nEmail" type="email" required></div></div>
-     <div id="nPerm"></div><div class="err" id="nErr" role="alert"></div><button class="btn pri" type="submit">Criar e enviar convite</button></form></div>
+     <div id="nPerm"></div><div class="err" id="nErr" role="alert"></div><button class="btn pri" type="submit">Criar e preparar convite</button></form></div>
+    <div class="box" id="cvBox" hidden></div>
     <div class="box"><div class="row" style="justify-content:space-between"><b>Utilizadores e permissões</b><span class="sub" id="uInfo"></span></div><div class="tw" id="uTab"></div></div>
     <div class="box"><div class="row" style="justify-content:space-between"><b>Registo de acessos e alterações</b><button class="btn" type="button" id="rVer">Ver as últimas 300 entradas</button></div><div class="tw" id="rTab"></div></div>`;
     $('#nPerm').innerHTML=permHtml('n',{sep:[],alt:[],admin:false});
     $('#fNovo').onsubmit=async e=>{e.preventDefault();$('#nErr').textContent='';
-      try{await api('u_criar',Object.assign({nome:$('#nNome').value,email:$('#nEmail').value},lerPerm('n')));$('#nNome').value='';$('#nEmail').value='';$('#nPerm').innerHTML=permHtml('n',{sep:[],alt:[],admin:false});aviso('Utilizador criado. O convite foi enviado por email.');uCarregar()}
+      try{const r=await api('u_criar',Object.assign({nome:$('#nNome').value,email:$('#nEmail').value},lerPerm('n')));$('#nNome').value='';$('#nEmail').value='';$('#nPerm').innerHTML=permHtml('n',{sep:[],alt:[],admin:false});mostrarConvite(r,'Utilizador criado.');uCarregar()}
       catch(x){$('#nErr').textContent=x.message}};
     $('#rVer').onclick=async()=>{const t=$('#rTab');t.textContent='A carregar…';try{const l=await api('registo',{n:300});
       t.innerHTML='<table><thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Detalhe</th></tr></thead><tbody>'+l.map(x=>'<tr>'+x.map(c=>'<td>'+esc(c)+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}catch(x){t.textContent=x.message}};
   }
   a.hidden=false;uCarregar()}
+/* 30/12/2026: os convites saem do email da Inocambra de quem convida, não da conta Google do servidor */
+function mostrarConvite(r,pre){const B=$('#cvBox');if(!B)return;
+  if(!r||!r.texto){aviso((pre?pre+' ':'')+'Convite enviado por email.');return}
+  const mt='mailto:'+encodeURIComponent(r.email)+'?subject='+encodeURIComponent(r.assunto)+'&body='+encodeURIComponent(r.texto);
+  B.innerHTML=`<div class="row" style="justify-content:space-between"><b>${esc(pre?pre+' ':'')}Convite para ${esc(r.nome)} pronto a enviar</b><button class="btn" type="button" id="cvF">Fechar</button></div>
+   <p class="sub" style="margin:6px 0">Envie-o do seu email da Inocambra. "Abrir no email" abre a mensagem no seu programa de email: confirme que o remetente é o email da Inocambra, reveja e envie.</p>
+   <div class="sub">Para: <b>${esc(r.email)}</b> · Assunto: <b>${esc(r.assunto)}</b></div>
+   <textarea id="cvT" rows="9" readonly style="width:100%;margin-top:6px;font-family:inherit;font-size:13px;line-height:1.45">${esc(r.texto)}</textarea>
+   <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><a class="btn pri" id="cvM" href="${esc(mt)}">Abrir no email</a><button class="btn" type="button" id="cvC">Copiar a mensagem</button><button class="btn" type="button" id="cvL">Copiar só o link</button></div>`;
+  B.hidden=false;B.scrollIntoView({behavior:'smooth',block:'center'});
+  const cp=async(t,m)=>{try{await navigator.clipboard.writeText(t);aviso(m)}catch(e){const x=$('#cvT');x.focus();x.select();aviso('Selecionei o texto: copie com Ctrl+C / Cmd+C.')}};
+  $('#cvC').onclick=()=>cp(r.texto,'Mensagem copiada.');$('#cvL').onclick=()=>cp(r.link,'Link copiado.');$('#cvF').onclick=()=>{B.hidden=true;B.innerHTML=''}}
 function permHtml(p,u){const S=INFO.separadores,A=INFO.alteracoes;
   return `<div class="sub" style="margin-top:10px">Pode ver</div><div class="perms">${Object.keys(S).map(k=>`<label title="${esc(S[k])}"><input type="checkbox" data-p="${p}" data-k="sep" value="${k}" ${u.sep.includes(k)?'checked':''}>${esc(CURTO[k]||S[k])}</label>`).join('')}</div>
   <div class="sub" style="margin-top:8px">Pode alterar</div><div class="perms">${Object.keys(A).map(k=>`<label><input type="checkbox" data-p="${p}" data-k="alt" value="${k}" ${u.alt.includes(k)?'checked':''}>${esc(A[k])}</label>`).join('')}
@@ -724,13 +737,15 @@ async function uCarregar(){const T=$('#uTab');T.textContent='A carregar…';
     <td><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start">
       ${u.inativa?'':`<button class="btn" type="button" data-a="convite" data-i="${i}">${u.ativa?'Enviar convite para nova password':'Reenviar convite'}</button>`}
       <button class="btn" type="button" data-a="sessoes" data-i="${i}" ${u.sessoes?'':'disabled'}>Terminar sessões</button>
-      ${u.dono?'':`<button class="btn" type="button" data-a="${u.inativa?'reativar':'desativar'}" data-i="${i}">${u.inativa?'Reativar':'Desativar'}</button>`}</div></td></tr>`}).join('')+'</tbody></table>';
+      ${u.dono?'':`<button class="btn" type="button" data-a="${u.inativa?'reativar':'desativar'}" data-i="${i}">${u.inativa?'Reativar':'Desativar'}</button>`}
+      ${u.dono||u.email===(EU&&EU.email)?'':`<button class="btn" type="button" data-a="apagar" data-i="${i}" style="color:#b3261e">Eliminar</button>`}</div></td></tr>`}).join('')+'</tbody></table>';
   T.onclick=async e=>{const b=e.target.closest('button[data-a]');if(!b)return;const u=UL[+b.dataset.i],a=b.dataset.a;b.disabled=true;
     try{if(a==='gravar'){await api('u_alterar',Object.assign({email:u.email},lerPerm('u'+b.dataset.i)));aviso('Permissões guardadas. Valem a partir da próxima vez que '+u.nome+' abrir a app ou carregar em ↻.')}
-      else if(a==='convite'){await api('u_convite',{email:u.email});aviso('Convite enviado para '+u.email+'.')}
+      else if(a==='convite'){mostrarConvite(await api('u_convite',{email:u.email}),'')}
       else if(a==='sessoes'){await api('u_sessoes',{email:u.email});aviso('Sessões de '+u.nome+' terminadas: tem de entrar outra vez.')}
       else if(a==='desativar'){if(!confirm('Desativar '+u.nome+'? Deixa de conseguir entrar.'))return;await api('u_alterar',{email:u.email,inativa:true})}
       else if(a==='reativar'){await api('u_alterar',{email:u.email,inativa:false})}
+      else if(a==='apagar'){if(!confirm('Eliminar '+u.nome+' ('+u.email+')?\n\nA conta, os convites e as sessões são apagados e não se recuperam. O registo de acessos e as alterações que fez ficam.'))return;await api('u_apagar',{email:u.email});aviso(u.nome+' eliminado.')}
       uCarregar()}catch(x){aviso(x.message)}finally{b.disabled=false}}}
 
 /* ---------- início ---------- */
